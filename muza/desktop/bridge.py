@@ -66,11 +66,12 @@ def _deezer(path: str, **params) -> dict:
         return {}
 
 
-def _search(query: str, limit: int) -> dict:
+def _search(query: str, limit: int, providers: list[str] | None = None) -> dict:
     found: list[dict] = []
+    names = providers if providers is not None else sorted(available_providers())
 
     ref = parse_link(query)
-    if ref is not None and "vk" in available_providers():
+    if ref is not None and "vk" in names and "vk" in available_providers():
         try:
             provider = create_provider("vk", _settings())
             resolved = provider.resolve_ref(ref, limit=max(limit, 100))
@@ -83,7 +84,9 @@ def _search(query: str, limit: int) -> dict:
         except ProviderError as exc:
             return {"data": [], "total": 0, "error": str(exc)}
 
-    for name in sorted(available_providers()):
+    for name in names:
+        if name not in available_providers():
+            continue
         try:
             provider = create_provider(name, _settings())
             found.extend(
@@ -99,10 +102,30 @@ def _search(query: str, limit: int) -> dict:
     return {"data": items, "total": len(items)}
 
 
+def sources() -> list[dict]:
+
+    settings = _settings()
+    result = []
+    for name, cls in sorted(available_providers().items()):
+        ok, reason = cls.is_available(settings)
+        result.append(
+            {
+                "name": name,
+                "title": cls.title,
+                "available": ok,
+                "reason": reason,
+            }
+        )
+    return result
+
+
 def api(path: str, **params: Any) -> dict:
 
     if path == "/search":
-        return _search(str(params.get("q", "")), int(params.get("limit", 30)))
+        raw = params.get("providers")
+        if isinstance(raw, str):
+            raw = [item.strip() for item in raw.split(",") if item.strip()]
+        return _search(str(params.get("q", "")), int(params.get("limit", 30)), raw)
 
     if path.startswith("/track/") and path.count("/") == 2:
         ident = path.rsplit("/", 1)[1]

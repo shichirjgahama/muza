@@ -3,7 +3,7 @@ from PySide6.QtCore import QByteArray, QEasingCurve, QPropertyAnimation, QSize, 
 from PySide6.QtGui import QDesktopServices, QFont, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QDialog, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QButtonGroup, QCheckBox, QDialog, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMenu, QPlainTextEdit, QPushButton, QSlider, QStackedWidget, QToolButton, QVBoxLayout,
     QWidget)
 from pathlib import Path
@@ -83,6 +83,28 @@ class Main(QMainWindow):
         sp = QWidget(); sv2 = QVBoxLayout(sp)
         self.sq = QLineEdit(); self.sq.setPlaceholderText("Трек или исполнитель...")
         self.sq.returnPressed.connect(self.search); sv2.addWidget(self.sq)
+        self.srcrow = QHBoxLayout(); self.srcrow.setAlignment(Qt.AlignLeft); sv2.addLayout(self.srcrow)
+        sv2.addWidget(QLabel("Источники:"))
+        self.source_checks = {}
+        saved = self.prof.d.get("sources")
+        saved = set(saved) if isinstance(saved, list) and saved else None
+        try:
+            from muza.desktop.bridge import sources as _sources
+
+            for src in _sources():
+                cb = QCheckBox(src["title"])
+                cb.setEnabled(src["available"])
+                cb.setChecked(
+                    (saved is not None and src["name"] in saved)
+                    or (saved is None and src["available"])
+                )
+                cb.setToolTip(src["reason"] or src["name"])
+                self.srcrow.addWidget(cb)
+                self.source_checks[src["name"]] = cb
+            for cb in self.source_checks.values():
+                cb.stateChanged.connect(self.save_sources)
+        except ImportError:
+            pass
         self.arow = QHBoxLayout(); self.arow.setAlignment(Qt.AlignLeft); sv2.addLayout(self.arow)
         self.bar_s = DropBar(self); sv2.addWidget(self.bar_s)
         self.slist = TrackList(self); self.slist.play.connect(self.play_list)
@@ -151,7 +173,7 @@ class Main(QMainWindow):
         eff = QGraphicsOpacityEffect(w); w.setGraphicsEffect(eff)
         a = QPropertyAnimation(eff, b"opacity", w); a.setDuration(240); a.setStartValue(0.0); a.setEndValue(1.0)
         a.setEasingCurve(QEasingCurve.OutCubic); a.finished.connect(lambda w=w: w.setGraphicsEffect(None))
-        a.start(); self._fade = a
+        a.start(); self._nav_anim = a
     def set_heart(self, liked): self.heart.set_icon("heart_fill" if liked else "heart", liked)
     def nav(self, i):
         self.switch(i); self.refresh_bars()
@@ -170,13 +192,23 @@ class Main(QMainWindow):
     def add_artists(self, sel):
         for aid, name in sel.items(): self.prof.bump(aid, name, 5.0)
         self.prof.d["ready"] = True; self.prof.save()
+    def save_sources(self, *_args):
+        self.prof.d["sources"] = [
+            name for name, cb in self.source_checks.items() if cb.isChecked()
+        ]
+        self.prof.save()
+
     def search(self):
         q = self.sq.text().strip()
         if not q: return
+        sources = (
+            [name for name, cb in self.source_checks.items() if cb.isChecked()]
+            if getattr(self, "source_checks", None) else None
+        )
         self.slist.skeleton()
         def work():
             for qq in query_variants(q):
-                tracks = [tr(t) for t in api("/search", q=qq).get("data", [])[:30]]
+                tracks = [tr(t) for t in api("/search", q=qq, providers=sources).get("data", [])[:30]]
                 if tracks: return tracks, api("/search/artist", q=qq, limit=6).get("data", []), qq
             return [], [], q
         def done(r):

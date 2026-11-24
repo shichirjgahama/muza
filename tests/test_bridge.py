@@ -93,6 +93,33 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["warning"], "VK: ON MY OWN, 1 треков")
 
+    def test_search_respects_selected_sources(self):
+        class Fake:
+            def __init__(self, provider):
+                self.provider = provider
+
+            def search(self, query, limit=10):
+                return [_track(self.provider, self.provider)]
+
+        def create(name, settings):
+            return Fake(name)
+
+        with patch.object(
+            bridge,
+            "available_providers",
+            return_value={"vk": object, "deezer": object},
+        ), patch.object(bridge, "create_provider", side_effect=create):
+            result = bridge.api("/search", q="test", providers="vk")
+
+        self.assertEqual(result["total"], 1)
+        self.assertIn("[vk]", result["data"][0]["artist"]["name"])
+
+    def test_sources_are_exposed_for_checkboxes(self):
+        result = bridge.sources()
+        names = {item["name"] for item in result}
+        self.assertIn("vk", names)
+        self.assertIn("youtube", names)
+
 
 if __name__ == "__main__":
     unittest.main()
