@@ -4,6 +4,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -18,9 +19,13 @@ from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
 from ..probe import run_checks
 from ..storage.db import History
+from ..vk_links import parse as parse_link
 from ..vk_token import VkTokenError, parse as parse_vk_token
 
 STATIC_DIR = Path(__file__).parent / "static"
+
+
+MAX_RESOLVE = 500
 
 
 @dataclass
@@ -57,6 +62,7 @@ class State:
 
     def __init__(self) -> None:
         self.settings = Settings()
+        self.started_at = datetime.now()
         self.lock = threading.Lock()
         self.tracks: dict[str, Track] = {}
         self.jobs: dict[str, Job] = {}
@@ -160,7 +166,48 @@ def create_app() -> FastAPI:
             "workers": settings.workers,
             "has_token": bool(settings.vk_token),
             "api_version": settings.vk_api_version,
+
+            "started_at": state.started_at.isoformat(timespec="seconds"),
         }
+
+    def resolve_response(url: str, limit: int, offset: int) -> dict:
+
+        settings = state.effective_settings()
+        provider = create_provider("vk", settings)
+        ref = parse_link(url)
+        if ref is None:
+            raise ProviderError(f"Это не похоже на ссылку VK: {url}")
+
+        resolved = provider.resolve_ref(ref, limit=limit, offset=offset)
+        with state.lock:
+            for track in resolved.tracks:
+                state.tracks[track.key] = track
+
+        return {
+            "kind": resolved.kind,
+            "title": resolved.title,
+            "total": resolved.total,
+            "tracks": [_track_json(track) for track in resolved.tracks],
+            "errors": [],
+        }
+
+    @app.get("/api/resolve")
+    def resolve(url: str, limit: int = 100, offset: int = 0) -> dict:
+        try:
+            return resolve_response(
+                url, max(1, min(limit, MAX_RESOLVE)), max(0, offset)
+            )
+        except ProviderError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/my-music")
+    def my_music(limit: int = 50, offset: int = 0) -> dict:
+        try:
+            return resolve_response(
+                "https://vk.com/audio", max(1, min(limit, MAX_RESOLVE)), max(0, offset)
+            )
+        except ProviderError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/search")
     def do_search(q: str, providers: str = "", limit: int = 10) -> dict:
@@ -170,6 +217,13 @@ def create_app() -> FastAPI:
             names = sorted(available_providers())
 
         limit = max(1, min(limit, 50))
+
+        if parse_link(q) is not None and (not names or "vk" in names):
+            try:
+                return resolve_response(q, max(limit, 100), 0)
+            except ProviderError as exc:
+                return {"tracks": [], "errors": [str(exc)]}
+
         found: list[Track] = []
         errors: list[str] = []
 

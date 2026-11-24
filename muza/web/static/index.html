@@ -10,6 +10,7 @@
   <header>
     <h1>muza</h1>
     <span class="muted" id="musicDir"></span>
+    <span class="muted" id="serverStarted"></span>
   </header>
 
   <main>
@@ -42,9 +43,22 @@
     </section>
 
     <section class="card">
+      <h2>Ссылка VK или плейлист</h2>
+      <div class="row">
+        <input id="link" type="search" class="grow" placeholder="vk.ru/audio… или vk.ru/music/playlist/…">
+        <label class="muted">первых
+          <input id="linkLimit" type="number" value="50" min="1" max="500">
+        </label>
+        <button id="openLink">Открыть</button>
+        <button id="myMusic" class="ghost">Моя музыка</button>
+      </div>
+      <div id="linkInfo" class="muted top-gap"></div>
+    </section>
+
+    <section class="card">
       <h2>Поиск</h2>
       <div class="row">
-        <input id="query" type="search" class="grow" placeholder="Исполнитель или название трека">
+        <input id="query" type="search" class="grow" placeholder="Исполнитель или название трека (можно вставить ссылку)">
         <label class="muted">на источник
           <input id="limit" type="number" value="5" min="1" max="50">
         </label>

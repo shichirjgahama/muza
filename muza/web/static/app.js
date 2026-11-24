@@ -66,6 +66,55 @@ async function loadProviders() {
 async function loadSettings() {
   const settings = await api("/api/settings");
   $("musicDir").textContent = settings.music_dir;
+  $("serverStarted").textContent = `сервер запущен ${settings.started_at.replace("T", " ")}`;
+}
+
+// ------------------------------------------------------------ ссылки VK
+
+function applyResolved(data) {
+  tracks = data.tracks;
+  selected = new Set();
+  renderResults();
+  for (const message of data.errors) showError($("searchErrors"), message);
+
+  const label = { track: "трек", playlist: "плейлист", my: "моя музыка" };
+  const kind = label[data.kind] || data.kind || "";
+  $("linkInfo").textContent = data.tracks.length
+    ? `${kind}: ${data.title || "—"} · показано ${data.tracks.length} из ${data.total}. Отметьте треки и нажмите «Скачать выбранные» (или «выбрать все»).`
+    : `${kind}: ничего не найдено`;
+}
+
+async function openLink() {
+  const url = $("link").value.trim();
+  if (!url) return;
+
+  $("openLink").disabled = true;
+  $("linkInfo").textContent = "Открываю ссылку…";
+  try {
+    const limit = $("linkLimit").value || 50;
+    const data = await api(
+      `/api/resolve?url=${encodeURIComponent(url)}&limit=${limit}`
+    );
+    applyResolved(data);
+  } catch (error) {
+    $("linkInfo").textContent = error.message;
+  } finally {
+    $("openLink").disabled = false;
+  }
+}
+
+async function loadMyMusic() {
+  $("myMusic").disabled = true;
+  $("linkInfo").textContent = "Читаю вашу библиотеку…";
+  try {
+    const limit = $("linkLimit").value || 50;
+    const data = await api(`/api/my-music?limit=${limit}`);
+    applyResolved(data);
+  } catch (error) {
+    $("linkInfo").textContent = error.message;
+  } finally {
+    $("myMusic").disabled = false;
+  }
 }
 
 // ------------------------------------------------------------ поиск
@@ -73,6 +122,12 @@ async function loadSettings() {
 async function doSearch() {
   const query = $("query").value.trim();
   if (!query) return;
+
+  if (/vk\.(?:ru|com)\/(?:audio|music)/.test(query)) {
+    $("link").value = query;
+    await openLink();
+    return;
+  }
 
   const names = [...document.querySelectorAll("#providers input:checked")].map(
     (checkbox) => checkbox.value
@@ -299,6 +354,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (event.key === "Enter") doSearch();
   });
   $("download").addEventListener("click", doDownload);
+  $("openLink").addEventListener("click", openLink);
+  $("myMusic").addEventListener("click", loadMyMusic);
+  $("link").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") openLink();
+  });
   $("refreshHistory").addEventListener("click", loadHistory);
   $("probe").addEventListener("click", doProbe);
   $("saveToken").addEventListener("click", saveToken);

@@ -1,14 +1,29 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import requests
 
 from ..core.models import Track
 from ..core.provider import Provider, ProviderError, register
+from ..vk_links import VkRef, parse as parse_link
 
 API_URL = "https://api.vk.com/method/"
 
 
 MAX_LIMIT = 300
+
+
+PAGE_SIZE = 100
+
+
+@dataclass
+class Resolved:
+
+    kind: str
+    tracks: list[Track] = field(default_factory=list)
+    title: str | None = None
+    total: int = 0
 
 
 def _cover_url(album: dict) -> str | None:
@@ -119,3 +134,98 @@ class VKProvider(Provider):
             page_url=f"https://vk.com/audio{owner_id}_{audio_id}",
             ext="mp3",
         )
+
+    def resolve(self, url: str) -> Track | None:
+
+        ref = parse_link(url)
+        if ref is None or ref.kind != "track":
+            return None
+        return self.get_track(ref)
+
+    def get_track(self, ref: VkRef) -> Track:
+
+        response = self._call("audio.getById", audios=ref.audios_param)
+        items = response if isinstance(response, list) else []
+        if not items:
+            raise ProviderError("VK: трек не найден — возможно, он удалён или закрыт")
+        track = self._to_track(items[0])
+        if not track.stream_url:
+            raise ProviderError("VK: трек без ссылки на поток (платный или удалён)")
+        return track
+
+    def playlist_info(self, ref: VkRef) -> dict:
+        params: dict = {"owner_id": ref.owner_id, "playlist_id": ref.item_id}
+        if ref.access_key:
+            params["access_key"] = ref.access_key
+        response = self._call("audio.getPlaylistById", **params)
+        return response if isinstance(response, dict) else {}
+
+    def playlist_tracks(
+        self, ref: VkRef, limit: int = 100, offset: int = 0
+    ) -> tuple[list[Track], int]:
+
+        params: dict = {"owner_id": ref.owner_id, "playlist_id": ref.item_id}
+        if ref.access_key:
+            params["access_key"] = ref.access_key
+        return self._collect(
+            lambda off, size: self._page("audio.get", off, size, **params),
+            limit,
+            offset,
+        )
+
+    def my_music(self, limit: int = 100, offset: int = 0) -> tuple[list[Track], int]:
+
+        return self._collect(lambda off, size: self._page("audio.get", off, size), limit, offset)
+
+    def _page(self, method: str, offset: int, count: int, **params):
+        response = self._call(method, offset=offset, count=count, **params)
+        if isinstance(response, dict):
+            return response.get("items") or [], int(response.get("count") or 0)
+        if isinstance(response, list):
+            return response, len(response)
+        return [], 0
+
+    def _collect(self, fetch, limit: int, offset: int) -> tuple[list[Track], int]:
+
+        limit = max(1, limit)
+        tracks: list[Track] = []
+        total = 0
+        current = max(0, offset)
+
+        while len(tracks) < limit:
+            size = min(PAGE_SIZE, limit - len(tracks))
+            items, total = fetch(current, size)
+            if not items:
+                break
+            tracks.extend(
+                track
+                for track in (self._to_track(item) for item in items)
+                if track.stream_url
+            )
+            current += len(items)
+            if current >= total:
+                break
+
+        return tracks, total
+
+    def resolve_link(
+        self, url: str, limit: int = 100, offset: int = 0
+    ) -> Resolved:
+
+        ref = parse_link(url)
+        if ref is None:
+            raise ProviderError(f"VK: не понимаю ссылку «{url}»")
+        return self.resolve_ref(ref, limit=limit, offset=offset)
+
+    def resolve_ref(self, ref: VkRef, limit: int = 100, offset: int = 0) -> Resolved:
+        if ref.kind == "track":
+            track = self.get_track(ref)
+            return Resolved("track", [track], track.title, 1)
+
+        if ref.kind == "playlist":
+            info = self.playlist_info(ref)
+            tracks, total = self.playlist_tracks(ref, limit=limit, offset=offset)
+            return Resolved("playlist", tracks, info.get("title"), total or len(tracks))
+
+        tracks, total = self.my_music(limit=limit, offset=offset)
+        return Resolved("my", tracks, "Моя музыка", total or len(tracks))

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from muza.config import Settings
 from muza.providers.vk import VKProvider, _artists, _cover_url
+from muza.vk_links import parse
 
 
 ITEM = {
@@ -76,6 +78,75 @@ class TrackMappingTests(unittest.TestCase):
     def test_item_without_url_is_dropped(self):
         broken = {**ITEM, "url": ""}
         self.assertFalse(self.provider._to_track(broken).stream_url)
+
+
+class PaginationTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = VKProvider(Settings())
+        self.ref = parse("https://vk.ru/music/playlist/331822730_109_bf23")
+
+    def test_pages_are_collected_until_limit(self):
+        first = {**ITEM, "id": 1}
+        second = {**ITEM, "id": 2}
+        third = {**ITEM, "id": 3}
+        pages = [([first, second], 3), ([third], 3)]
+
+        with patch.object(self.provider, "_page", side_effect=pages) as page:
+            tracks, total = self.provider.playlist_tracks(self.ref, limit=3)
+
+        self.assertEqual(len(tracks), 3)
+        self.assertEqual(total, 3)
+        offsets = [call.args[1] for call in page.call_args_list]
+        sizes = [call.args[2] for call in page.call_args_list]
+        self.assertEqual(offsets, [0, 2])
+        self.assertEqual(sizes, [3, 1])
+
+    def test_offset_is_respected(self):
+        with patch.object(self.provider, "_page", return_value=([ITEM], 1754)) as page:
+            tracks, total = self.provider.my_music(limit=1, offset=10)
+
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual(total, 1754)
+        self.assertEqual(page.call_args.args[1], 10)
+
+    def test_tracks_without_stream_url_are_skipped(self):
+        broken = {**ITEM, "url": ""}
+        with patch.object(self.provider, "_page", return_value=([broken, ITEM], 2)):
+            tracks, total = self.provider.my_music(limit=2)
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual(total, 2)
+
+
+class ResolveRefTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = VKProvider(Settings())
+
+    def test_track_ref_uses_get_by_id(self):
+        from muza.core.models import Track
+
+        ref = parse("https://vk.ru/audio331822730_456244856_260f2b12f1f6af99ac")
+        track = Track(provider="vk", provider_id="1", title="ON MY OWN")
+        with patch.object(self.provider, "get_track", return_value=track) as get:
+            result = self.provider.resolve_ref(ref)
+        get.assert_called_once_with(ref)
+        self.assertEqual(result.kind, "track")
+        self.assertEqual(result.tracks, [track])
+        self.assertEqual(result.title, "ON MY OWN")
+        self.assertEqual(result.total, 1)
+
+    def test_playlist_ref_reads_title_and_tracks(self):
+        ref = parse("https://vk.ru/music/playlist/331822730_109_bf23")
+        with patch.object(
+            self.provider, "playlist_info", return_value={"title": "look at me"}
+        ), patch.object(
+            self.provider, "playlist_tracks", return_value=([], 11)
+        ) as tracks:
+            result = self.provider.resolve_ref(ref, limit=5)
+
+        self.assertEqual(result.kind, "playlist")
+        self.assertEqual(result.title, "look at me")
+        self.assertEqual(result.total, 11)
+        tracks.assert_called_once_with(ref, limit=5, offset=0)
 
 
 if __name__ == "__main__":

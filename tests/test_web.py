@@ -44,6 +44,8 @@ class RoutesTests(unittest.TestCase):
             "/api/providers",
             "/api/settings",
             "/api/search",
+            "/api/resolve",
+            "/api/my-music",
             "/api/download",
             "/api/job/{job_id}",
             "/api/history",

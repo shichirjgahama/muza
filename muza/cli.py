@@ -22,6 +22,7 @@ from .core.models import DownloadResult, Track
 from .core.provider import ProviderError, available_providers, create_provider
 from .downloader import Downloader
 from .storage.db import History
+from .vk_links import VkRef, parse as parse_link
 
 
 def _setup_console() -> None:
@@ -61,10 +62,33 @@ def _build_parser() -> argparse.ArgumentParser:
     history = sub.add_parser("history", help="история загрузок")
     history.add_argument("-n", "--limit", type=int, default=20)
 
+    vk = sub.add_parser("vk", help="VK Музыка: своя библиотека и чужие плейлисты")
+    vk_sub = vk.add_subparsers(dest="vk_command", required=True)
+    for name, help_text, target in (
+        ("my", "своя библиотека («Моя музыка»)", False),
+        ("playlist", "плейлист по ссылке или id", True),
+        ("track", "один трек по ссылке или id", True),
+    ):
+        item = vk_sub.add_parser(name, help=help_text)
+        if target:
+            item.add_argument("target", help="ссылка или id вида owner_id_playlist_id")
+        item.add_argument("-n", "--limit", type=int, default=100, help="сколько треков взять")
+        item.add_argument("--offset", type=int, default=0, help="с какого места начать")
+        item.add_argument("-o", "--out", type=Path, help="папка для загрузки")
+        item.add_argument("-y", "--yes", action="store_true", help="скачать всё без вопросов")
+        item.add_argument("--force", action="store_true", help="перекачать уже скачанное")
+        item.add_argument("--json", action="store_true", help="вывод в JSON Lines")
+        item.add_argument(
+            "--list-only", action="store_true", help="только показать, не скачивать"
+        )
+
     web = sub.add_parser("web", help="локальная веб-панель для тестирования")
     web.add_argument("--host", default="127.0.0.1", help="адрес (по умолчанию только локально)")
     web.add_argument("--port", type=int, default=8000)
     web.add_argument("--no-browser", action="store_true", help="не открывать браузер")
+    web.add_argument(
+        "--reload", action="store_true", help="перезапускать сервер при изменении кода"
+    )
 
     return parser
 
@@ -85,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_get(settings, console, args)
         if args.command == "history":
             return _cmd_history(settings, console, args)
+        if args.command == "vk":
+            return _cmd_vk(settings, console, args)
         if args.command == "web":
             return _cmd_web(console, args)
     except ProviderError as exc:
@@ -129,6 +155,48 @@ def _cmd_search(settings: Settings, console: Console, args: argparse.Namespace) 
 
 def _cmd_get(settings: Settings, console: Console, args: argparse.Namespace) -> int:
     tracks = _search_tracks(console, settings, args.query, args.provider, args.limit)
+    return _run_download(console, settings, args, tracks)
+
+
+def _cmd_vk(settings: Settings, console: Console, args: argparse.Namespace) -> int:
+
+    provider = create_provider("vk", settings)
+
+    if args.vk_command == "my":
+        resolved = provider.resolve_ref(VkRef("my"), limit=args.limit, offset=args.offset)
+    else:
+        ref = parse_link(args.target, kind=args.vk_command)
+        if ref is None:
+            console.print(f"[red]Не понимаю «{args.target}»[/]")
+            console.print(
+                "[dim]Ожидается ссылка или id вида "
+                "331822730_109_bf235cfc6dfd4356c0[/]"
+            )
+            return 2
+        resolved = provider.resolve_ref(ref, limit=args.limit, offset=args.offset)
+
+    console.print(
+        f"[dim]VK · {resolved.title or '—'}: показано {len(resolved.tracks)} "
+        f"из {resolved.total}[/]"
+    )
+    if not resolved.tracks:
+        console.print("[yellow]Ничего не найдено[/]")
+        return 0
+
+    if args.list_only:
+        _print_tracks(console, resolved.tracks)
+        return 0
+
+    return _run_download(console, settings, args, resolved.tracks)
+
+
+def _run_download(
+    console: Console,
+    settings: Settings,
+    args: argparse.Namespace,
+    tracks: list[Track],
+) -> int:
+
     if not tracks:
         console.print("[yellow]Ничего не найдено[/]")
         return 0
@@ -233,7 +301,17 @@ def _cmd_web(console: Console, args: argparse.Namespace) -> int:
 
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
 
-    uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
+    if args.reload:
+        uvicorn.run(
+            "muza.web.app:create_app",
+            factory=True,
+            host=args.host,
+            port=args.port,
+            log_level="warning",
+            reload=True,
+        )
+    else:
+        uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
     return 0
 
 
@@ -244,6 +322,21 @@ def _search_tracks(
     provider_names: list[str] | None,
     limit: int,
 ) -> list[Track]:
+
+    ref = parse_link(query)
+    if ref is not None and (not provider_names or "vk" in provider_names):
+        try:
+            provider = create_provider("vk", settings)
+            resolved = provider.resolve_ref(ref, limit=max(limit, 100))
+        except ProviderError as exc:
+            console.print(f"[yellow]![/] {exc}")
+            return []
+        console.print(
+            f"[dim]VK · {resolved.title or '—'}: показано {len(resolved.tracks)} "
+            f"из {resolved.total}[/]"
+        )
+        return resolved.tracks
+
     names = provider_names or sorted(available_providers())
     tracks: list[Track] = []
 
