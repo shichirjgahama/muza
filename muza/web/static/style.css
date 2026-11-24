@@ -165,3 +165,35 @@ tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
 .probe-row.bad { color: var(--bad); }
 
 .hidden { display: none; }
+
+.hint {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.hint summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+  padding: 2px 0;
+}
+
+.hint ol {
+  margin: 10px 0 6px;
+  padding-left: 20px;
+}
+
+.hint li { margin-bottom: 4px; }
+
+.hint p { margin: 6px 0 0; }
+
+.hint code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  background: #0d0f14;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--text);
+}

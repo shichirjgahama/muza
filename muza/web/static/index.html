@@ -22,6 +22,21 @@
         <button id="saveToken" class="ghost">Применить</button>
         <button id="probe" class="ghost">Проверить методы VK</button>
       </div>
+
+      <details class="hint">
+        <summary>Где взять VK_TOKEN</summary>
+        <ol>
+          <li>Войдите на <code>vk.com</code>, откройте «Музыку» и запустите трек.</li>
+          <li><code>F12</code> → вкладка <b>Network</b> → фильтр <code>api.vk.com</code>.</li>
+          <li>Любой запрос → <b>Payload</b> (если пусто — <b>Query String Parameters</b>).</li>
+          <li>Скопируйте значение <code>access_token</code> — строка вида <code>vk1.a....</code>.</li>
+        </ol>
+        <p class="muted">
+          Токен — это доступ к аккаунту, не публикуйте его. Подробнее:
+          <code>docs/vk-research.md</code>, раздел 5.
+        </p>
+      </details>
+
       <div id="probeOut" class="probe hidden"></div>
     </section>
 
