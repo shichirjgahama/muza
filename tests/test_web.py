@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from muza.core.models import Track
 
 try:
-    from muza.web.app import _track_json, create_app
+    from muza.web.app import STATIC_DIR, _track_json, create_app
 except ImportError:
+    STATIC_DIR = None
     create_app = None
 
 
@@ -55,13 +57,16 @@ class RoutesTests(unittest.TestCase):
             self.assertIn(expected, paths)
 
     def test_static_dir_is_shipped(self):
-        from pathlib import Path
-
-        from muza.web.app import STATIC_DIR
-
         self.assertTrue((Path(STATIC_DIR) / "index.html").is_file())
         self.assertTrue((Path(STATIC_DIR) / "app.js").is_file())
         self.assertTrue((Path(STATIC_DIR) / "style.css").is_file())
+
+    def test_default_page_size_is_150(self):
+        html = (Path(STATIC_DIR) / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="linkLimit" type="number" value="150"', html)
+        self.assertIn('id="loadAll"', html)
+        self.assertIn('id="loadMore"', html)
+        self.assertIn('id="stopLoad"', html)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,8 @@ class Resolved:
     title: str | None = None
     total: int = 0
 
+    next_offset: int = 0
+
 
 def _cover_url(album: dict) -> str | None:
 
@@ -162,7 +164,7 @@ class VKProvider(Provider):
 
     def playlist_tracks(
         self, ref: VkRef, limit: int = 100, offset: int = 0
-    ) -> tuple[list[Track], int]:
+    ) -> tuple[list[Track], int, int]:
 
         params: dict = {"owner_id": ref.owner_id, "playlist_id": ref.item_id}
         if ref.access_key:
@@ -173,7 +175,9 @@ class VKProvider(Provider):
             offset,
         )
 
-    def my_music(self, limit: int = 100, offset: int = 0) -> tuple[list[Track], int]:
+    def my_music(
+        self, limit: int = 100, offset: int = 0
+    ) -> tuple[list[Track], int, int]:
 
         return self._collect(lambda off, size: self._page("audio.get", off, size), limit, offset)
 
@@ -185,7 +189,9 @@ class VKProvider(Provider):
             return response, len(response)
         return [], 0
 
-    def _collect(self, fetch, limit: int, offset: int) -> tuple[list[Track], int]:
+    def _collect(
+        self, fetch, limit: int, offset: int
+    ) -> tuple[list[Track], int, int]:
 
         limit = max(1, limit)
         tracks: list[Track] = []
@@ -206,7 +212,7 @@ class VKProvider(Provider):
             if current >= total:
                 break
 
-        return tracks, total
+        return tracks, total, current
 
     def resolve_link(
         self, url: str, limit: int = 100, offset: int = 0
@@ -220,12 +226,18 @@ class VKProvider(Provider):
     def resolve_ref(self, ref: VkRef, limit: int = 100, offset: int = 0) -> Resolved:
         if ref.kind == "track":
             track = self.get_track(ref)
-            return Resolved("track", [track], track.title, 1)
+            return Resolved("track", [track], track.title, 1, 1)
 
         if ref.kind == "playlist":
             info = self.playlist_info(ref)
-            tracks, total = self.playlist_tracks(ref, limit=limit, offset=offset)
-            return Resolved("playlist", tracks, info.get("title"), total or len(tracks))
+            tracks, total, next_offset = self.playlist_tracks(
+                ref, limit=limit, offset=offset
+            )
+            return Resolved(
+                "playlist", tracks, info.get("title"), total or len(tracks), next_offset
+            )
 
-        tracks, total = self.my_music(limit=limit, offset=offset)
-        return Resolved("my", tracks, "Моя музыка", total or len(tracks))
+        tracks, total, next_offset = self.my_music(limit=limit, offset=offset)
+        return Resolved(
+            "my", tracks, "Моя музыка", total or len(tracks), next_offset
+        )

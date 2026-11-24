@@ -92,10 +92,13 @@ class PaginationTests(unittest.TestCase):
         pages = [([first, second], 3), ([third], 3)]
 
         with patch.object(self.provider, "_page", side_effect=pages) as page:
-            tracks, total = self.provider.playlist_tracks(self.ref, limit=3)
+            tracks, total, next_offset = self.provider.playlist_tracks(
+                self.ref, limit=3
+            )
 
         self.assertEqual(len(tracks), 3)
         self.assertEqual(total, 3)
+        self.assertEqual(next_offset, 3)
         offsets = [call.args[1] for call in page.call_args_list]
         sizes = [call.args[2] for call in page.call_args_list]
         self.assertEqual(offsets, [0, 2])
@@ -103,18 +106,23 @@ class PaginationTests(unittest.TestCase):
 
     def test_offset_is_respected(self):
         with patch.object(self.provider, "_page", return_value=([ITEM], 1754)) as page:
-            tracks, total = self.provider.my_music(limit=1, offset=10)
+            tracks, total, next_offset = self.provider.my_music(limit=1, offset=10)
 
         self.assertEqual(len(tracks), 1)
         self.assertEqual(total, 1754)
+        self.assertEqual(next_offset, 11)
         self.assertEqual(page.call_args.args[1], 10)
 
-    def test_tracks_without_stream_url_are_skipped(self):
+    def test_tracks_without_stream_url_are_skipped_but_offset_moves(self):
         broken = {**ITEM, "url": ""}
-        with patch.object(self.provider, "_page", return_value=([broken, ITEM], 2)):
-            tracks, total = self.provider.my_music(limit=2)
+        with patch.object(
+            self.provider, "_page", return_value=([broken, ITEM], 2)
+        ):
+            tracks, total, next_offset = self.provider.my_music(limit=2)
         self.assertEqual(len(tracks), 1)
         self.assertEqual(total, 2)
+
+        self.assertEqual(next_offset, 2)
 
 
 class ResolveRefTests(unittest.TestCase):
@@ -139,7 +147,7 @@ class ResolveRefTests(unittest.TestCase):
         with patch.object(
             self.provider, "playlist_info", return_value={"title": "look at me"}
         ), patch.object(
-            self.provider, "playlist_tracks", return_value=([], 11)
+            self.provider, "playlist_tracks", return_value=([], 11, 11)
         ) as tracks:
             result = self.provider.resolve_ref(ref, limit=5)
 

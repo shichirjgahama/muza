@@ -71,17 +71,124 @@ async function loadSettings() {
 
 // ------------------------------------------------------------ ссылки VK
 
-function applyResolved(data) {
+let linkSource = null; // { url: null для «Моей музыки», kind, title, total }
+let loadingAll = false;
+
+function showLinkInfo(message) {
+  $("linkInfo").textContent = message;
+}
+
+function updateExpandButtons() {
+  const more = Boolean(
+    linkSource && linkSource.nextOffset < linkSource.total
+  );
+  $("loadMore").classList.toggle("hidden", !more || loadingAll);
+  $("loadAll").classList.toggle("hidden", !more || loadingAll);
+  $("stopLoad").classList.toggle("hidden", !loadingAll);
+  if (more) {
+    $("loadMore").textContent = `Показать ещё (до ${linkSource.total})`;
+    $("loadAll").textContent = `Развернуть все (${linkSource.total})`;
+  }
+}
+
+function describeSource() {
+  const label = { track: "трек", playlist: "плейлист", my: "моя музыка" };
+  const kind = label[linkSource.kind] || linkSource.kind || "";
+  const left = linkSource.total - linkSource.nextOffset;
+  const shown = tracks.length === linkSource.total
+    ? "Список полный."
+    : `Показано ${tracks.length} из ${linkSource.total}${left <= 0 ? " (дубли убраны)" : ""}.`;
+  const tail = left > 0
+    ? `Осталось ${left}. «Показать ещё» или «Развернуть все».`
+    : "Отметьте треки и нажмите «Скачать выбранные».";
+  return `${kind}: ${linkSource.title || "—"} · ${shown} ${tail}`;
+}
+
+function applyResolved(data, source) {
   tracks = data.tracks;
   selected = new Set();
+  linkSource = {
+    url: source.url || null,
+    kind: data.kind,
+    title: data.title,
+    total: data.total || data.tracks.length,
+    nextOffset: data.next_offset ?? data.tracks.length,
+  };
   renderResults();
-  for (const message of data.errors) showError($("searchErrors"), message);
+  for (const message of data.errors || []) showError($("searchErrors"), message);
+  showLinkInfo(describeSource());
+  updateExpandButtons();
+}
 
-  const label = { track: "трек", playlist: "плейлист", my: "моя музыка" };
-  const kind = label[data.kind] || data.kind || "";
-  $("linkInfo").textContent = data.tracks.length
-    ? `${kind}: ${data.title || "—"} · показано ${data.tracks.length} из ${data.total}. Отметьте треки и нажмите «Скачать выбранные» (или «выбрать все»).`
-    : `${kind}: ничего не найдено`;
+function pageUrl(source, offset, limit) {
+  if (source.url) {
+    return `/api/resolve?url=${encodeURIComponent(source.url)}&limit=${limit}&offset=${offset}`;
+  }
+  return `/api/my-music?limit=${limit}&offset=${offset}`;
+}
+
+function appendTracks(data) {
+  const known = new Set(tracks.map((track) => track.key));
+  let added = 0;
+  for (const track of data.tracks) {
+    if (known.has(track.key)) continue;
+    tracks.push(track);
+    known.add(track.key);
+    added += 1;
+  }
+  if (added) renderResults();
+  if (data.total) linkSource.total = Math.max(linkSource.total, data.total);
+  // Смещение приходит от сервера: часть треков может быть без stream_url.
+  if (typeof data.next_offset === "number") {
+    linkSource.nextOffset = data.next_offset;
+  } else {
+    linkSource.nextOffset += data.tracks.length;
+  }
+  showLinkInfo(describeSource());
+  updateExpandButtons();
+  return added;
+}
+
+async function loadMore() {
+  if (!linkSource || loadingAll) return;
+  const limit = Number($("linkLimit").value) || 150;
+  $("loadMore").disabled = true;
+  try {
+    const data = await api(pageUrl(linkSource, linkSource.nextOffset, limit));
+    appendTracks(data);
+  } catch (error) {
+    showLinkInfo(error.message);
+  } finally {
+    $("loadMore").disabled = false;
+  }
+}
+
+async function loadAll() {
+  if (!linkSource || loadingAll) return;
+  loadingAll = true;
+  updateExpandButtons();
+
+  try {
+    while (loadingAll && linkSource.nextOffset < linkSource.total) {
+      showLinkInfo(`Загружаю… ${tracks.length} из ${linkSource.total}`);
+      const data = await api(pageUrl(linkSource, linkSource.nextOffset, 150));
+      if (!appendTracks(data)) break;
+      // Дать браузеру перерисовать таблицу между страницами.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    showLinkInfo(describeSource());
+  } catch (error) {
+    showLinkInfo(error.message);
+  } finally {
+    loadingAll = false;
+    updateExpandButtons();
+  }
+}
+
+function stopLoad() {
+  loadingAll = false;
+  showLinkInfo(`Остановлено на ${tracks.length} из ${linkSource.total}`);
+  updateExpandButtons();
 }
 
 async function openLink() {
@@ -89,15 +196,15 @@ async function openLink() {
   if (!url) return;
 
   $("openLink").disabled = true;
-  $("linkInfo").textContent = "Открываю ссылку…";
+  showLinkInfo("Открываю ссылку…");
   try {
-    const limit = $("linkLimit").value || 50;
+    const limit = Number($("linkLimit").value) || 150;
     const data = await api(
       `/api/resolve?url=${encodeURIComponent(url)}&limit=${limit}`
     );
-    applyResolved(data);
+    applyResolved(data, { url });
   } catch (error) {
-    $("linkInfo").textContent = error.message;
+    showLinkInfo(error.message);
   } finally {
     $("openLink").disabled = false;
   }
@@ -105,13 +212,13 @@ async function openLink() {
 
 async function loadMyMusic() {
   $("myMusic").disabled = true;
-  $("linkInfo").textContent = "Читаю вашу библиотеку…";
+  showLinkInfo("Читаю вашу библиотеку…");
   try {
-    const limit = $("linkLimit").value || 50;
+    const limit = Number($("linkLimit").value) || 150;
     const data = await api(`/api/my-music?limit=${limit}`);
-    applyResolved(data);
+    applyResolved(data, { url: null });
   } catch (error) {
-    $("linkInfo").textContent = error.message;
+    showLinkInfo(error.message);
   } finally {
     $("myMusic").disabled = false;
   }
@@ -143,7 +250,10 @@ async function doSearch() {
     );
     tracks = data.tracks;
     selected = new Set();
+    linkSource = null;
     renderResults();
+    updateExpandButtons();
+    showLinkInfo("");
     for (const message of data.errors) showError($("searchErrors"), message);
   } catch (error) {
     showError($("searchErrors"), error.message);
@@ -170,6 +280,7 @@ function renderResults() {
     const checkCell = document.createElement("td");
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
+    checkbox.checked = selected.has(track.key);
     checkbox.addEventListener("change", () => {
       if (checkbox.checked) selected.add(track.key);
       else selected.delete(track.key);
@@ -356,6 +467,9 @@ document.addEventListener("DOMContentLoaded", () => {
   $("download").addEventListener("click", doDownload);
   $("openLink").addEventListener("click", openLink);
   $("myMusic").addEventListener("click", loadMyMusic);
+  $("loadMore").addEventListener("click", loadMore);
+  $("loadAll").addEventListener("click", loadAll);
+  $("stopLoad").addEventListener("click", stopLoad);
   $("link").addEventListener("keydown", (event) => {
     if (event.key === "Enter") openLink();
   });

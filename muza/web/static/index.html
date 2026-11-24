@@ -47,12 +47,17 @@
       <div class="row">
         <input id="link" type="search" class="grow" placeholder="vk.ru/audio… или vk.ru/music/playlist/…">
         <label class="muted">первых
-          <input id="linkLimit" type="number" value="50" min="1" max="500">
+          <input id="linkLimit" type="number" value="150" min="1" max="500">
         </label>
         <button id="openLink">Открыть</button>
         <button id="myMusic" class="ghost">Моя музыка</button>
       </div>
       <div id="linkInfo" class="muted top-gap"></div>
+      <div class="row top-gap">
+        <button id="loadMore" class="ghost hidden">Показать ещё</button>
+        <button id="loadAll" class="ghost hidden">Развернуть все</button>
+        <button id="stopLoad" class="ghost hidden">Остановить</button>
+      </div>
     </section>
 
     <section class="card">

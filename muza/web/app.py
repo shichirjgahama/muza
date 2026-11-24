@@ -187,6 +187,7 @@ def create_app() -> FastAPI:
             "kind": resolved.kind,
             "title": resolved.title,
             "total": resolved.total,
+            "next_offset": resolved.next_offset,
             "tracks": [_track_json(track) for track in resolved.tracks],
             "errors": [],
         }
