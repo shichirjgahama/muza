@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import threading
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from .. import providers as _providers
+from ..config import APP_DIR, Settings
+from ..core.models import Track
+from ..core.provider import ProviderError, available_providers, create_provider
+from ..downloader import Downloader
+from ..storage.db import History
+from ..vk_links import parse as parse_link
+
+DEEZER_API = "https://api.deezer.com"
+SESSION = requests.Session()
+LOCK = threading.Lock()
+TRACKS: dict[str, Track] = {}
+IDS: dict[str, str] = {}
+COUNTER = [0]
+
+
+def _settings() -> Settings:
+    return Settings()
+
+
+def _register(track: Track) -> dict:
+
+    with LOCK:
+        key = track.key
+        if key not in IDS:
+            COUNTER[0] += 1
+            ident = f"mz{COUNTER[0]:06d}"
+            IDS[key] = ident
+            TRACKS[ident] = track
+
+    ident = IDS[key]
+    artist = track.artist
+
+    if track.provider != "deezer":
+        artist = f"[{track.provider}] {artist}"
+
+    return {
+        "id": ident,
+        "title": track.title,
+        "artist": {"name": artist, "id": 0},
+        "album": {
+            "title": track.album or "",
+            "cover_medium": track.cover_url or "",
+            "cover_small": track.cover_url or "",
+        },
+        "duration": track.duration or 0,
+    }
+
+
+def _deezer(path: str, **params) -> dict:
+
+    try:
+        response = SESSION.get(DEEZER_API + path, params=params, timeout=15)
+        response.raise_for_status()
+        return response.json()
+    except (requests.RequestException, ValueError):
+        return {}
+
+
+def _search(query: str, limit: int) -> dict:
+    found: list[dict] = []
+
+    ref = parse_link(query)
+    if ref is not None and "vk" in available_providers():
+        try:
+            provider = create_provider("vk", _settings())
+            resolved = provider.resolve_ref(ref, limit=max(limit, 100))
+            found = [_register(track) for track in resolved.tracks]
+            return {
+                "data": found,
+                "total": len(found),
+                "warning": f"VK: {resolved.title or ''}, {resolved.total} треков",
+            }
+        except ProviderError as exc:
+            return {"data": [], "total": 0, "error": str(exc)}
+
+    for name in sorted(available_providers()):
+        try:
+            provider = create_provider(name, _settings())
+            found.extend(
+                _register(track) for track in provider.search(query, limit=limit)
+            )
+        except Exception:
+            continue
+
+    unique: dict[str, dict] = {}
+    for item in found:
+        unique.setdefault((item["title"], item["artist"]["name"]), item)
+    items = list(unique.values())
+    return {"data": items, "total": len(items)}
+
+
+def api(path: str, **params: Any) -> dict:
+
+    if path == "/search":
+        return _search(str(params.get("q", "")), int(params.get("limit", 30)))
+
+    if path.startswith("/track/") and path.count("/") == 2:
+        ident = path.rsplit("/", 1)[1]
+        track = TRACKS.get(ident)
+        if track is not None:
+            return {"preview": track.stream_url or "", "title": track.title}
+
+    return _deezer(path, **params)
+
+
+def has(track_dict: dict) -> bool:
+
+    return track_dict.get("id") in TRACKS
+
+
+def play_url(track_dict: dict, cache_dir: Path) -> str:
+
+    track = TRACKS.get(track_dict.get("id"))
+    if track is None or not track.stream_url:
+        raise RuntimeError("у трека нет ссылки на поток")
+
+    settings = replace(
+        _settings(),
+        template="{title}",
+        db_path=APP_DIR / "desktop.db",
+    )
+    history = History(settings.db_path)
+    try:
+        result = Downloader(settings, history).download([track], out_dir=cache_dir)[0]
+    finally:
+        history.close()
+
+    if not result.ok or result.path is None:
+        raise RuntimeError(result.error or "не удалось скачать трек")
+
+    target = cache_dir / f"{track_dict['id']}{result.path.suffix}"
+    if result.path != target:
+        result.path.replace(target)
+    return target.as_uri()
+
+
+def clear() -> None:
+    with LOCK:
+        TRACKS.clear()
+        IDS.clear()
+        COUNTER[0] = 0

@@ -90,6 +90,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "--reload", action="store_true", help="перезапускать сервер при изменении кода"
     )
 
+    sub.add_parser("desktop", help="десктопный плеер на PySide6")
+
     return parser
 
 
@@ -113,6 +115,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_vk(settings, console, args)
         if args.command == "web":
             return _cmd_web(console, args)
+        if args.command == "desktop":
+            return _cmd_desktop(console)
     except ProviderError as exc:
         console.print(f"[bold red]Ошибка:[/] {exc}")
         return 1
@@ -277,6 +281,29 @@ def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace)
     summary = ", ".join(f"{key}: {value}" for key, value in sorted(stats.items()))
     console.print(f"Всего записей — {sum(stats.values())} ({summary})")
     return 0
+
+
+def _cmd_desktop(console: Console) -> int:
+
+    try:
+        import PySide6
+    except ImportError:
+        console.print(
+            "[red]Нет PySide6.[/] Установите: "
+            "[bold]python -m pip install -e \".[desktop]\"[/]"
+        )
+        return 1
+
+    import os
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent
+    script = root / "desktop" / "main.py"
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(root) + os.pathsep + env.get("PYTHONPATH", "")
+    return subprocess.call(
+        [sys.executable, str(script)], cwd=str(script.parent), env=env
+    )
 
 
 def _cmd_web(console: Console, args: argparse.Namespace) -> int:

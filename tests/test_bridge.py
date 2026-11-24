@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import patch
+
+from muza.core.models import Track
+from muza.desktop import bridge
+
+
+def _track(provider: str = "vk", ident: str = "1") -> Track:
+    return Track(
+        provider=provider,
+        provider_id=ident,
+        title="ON MY OWN",
+        artists=["void", "BABY BOI"],
+        album="Test album",
+        duration=144,
+        cover_url="https://sun.example/600.jpg",
+        stream_url="https://cdn.example/song.mp3",
+    )
+
+
+class BridgeTests(unittest.TestCase):
+    def setUp(self):
+        bridge.clear()
+
+    def tearDown(self):
+        bridge.clear()
+
+    def test_track_becomes_player_dict(self):
+        item = bridge._register(_track())
+        self.assertEqual(item["title"], "ON MY OWN")
+        self.assertEqual(item["artist"]["name"], "[vk] void, BABY BOI")
+        self.assertEqual(item["album"]["cover_medium"], "https://sun.example/600.jpg")
+        self.assertEqual(item["duration"], 144)
+        self.assertTrue(item["id"].startswith("mz"))
+        self.assertTrue(bridge.has(item))
+
+    def test_deezer_track_has_no_source_prefix(self):
+        item = bridge._register(_track("deezer"))
+        self.assertEqual(item["artist"]["name"], "void, BABY BOI")
+
+    def test_same_track_keeps_same_id(self):
+        first = bridge._register(_track())
+        second = bridge._register(_track())
+        self.assertEqual(first["id"], second["id"])
+
+    def test_track_endpoint_returns_preview(self):
+        item = bridge._register(_track())
+        result = bridge.api(f"/track/{item['id']}")
+        self.assertEqual(result["preview"], "https://cdn.example/song.mp3")
+
+    def test_unknown_track_is_not_ours(self):
+        self.assertFalse(bridge.has({"id": "nope"}))
+
+    def test_search_uses_registry_and_deduplicates(self):
+        other = Track(
+            provider="vk",
+            provider_id="2",
+            title="OTHER",
+            artists=["Someone"],
+            stream_url="https://cdn.example/other.mp3",
+        )
+
+        class FakeProvider:
+            def search(self, query, limit=10):
+                return [_track("vk", "1"), _track("vk", "1"), other]
+
+        with patch.object(bridge, "available_providers", return_value={"vk": object}), patch.object(
+            bridge, "create_provider", return_value=FakeProvider()
+        ):
+            result = bridge.api("/search", q="test", limit=5)
+
+        self.assertEqual(result["total"], 2)
+        self.assertEqual(len(result["data"]), 2)
+
+    def test_vk_link_is_resolved(self):
+        class FakeProvider:
+            def resolve_ref(self, ref, limit=100):
+                return type(
+                    "R",
+                    (),
+                    {"tracks": [_track("vk", "9")], "title": "ON MY OWN", "total": 1},
+                )()
+
+        with patch.object(bridge, "available_providers", return_value={"vk": object}), patch.object(
+            bridge, "create_provider", return_value=FakeProvider()
+        ):
+            result = bridge.api(
+                "/search", q="https://vk.ru/audio331822730_456244856_260f2b12f1f6af99ac"
+            )
+
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["warning"], "VK: ON MY OWN, 1 треков")
+
+
+if __name__ == "__main__":
+    unittest.main()
