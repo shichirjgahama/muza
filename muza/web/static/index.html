@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>muza — панель тестирования</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>muza</h1>
+    <span class="muted" id="musicDir"></span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Источники</h2>
+      <div id="providers" class="chips"></div>
+
+      <div class="row">
+        <input id="token" type="password" class="grow" placeholder="VK_TOKEN (только на эту сессию)" autocomplete="off">
+        <button id="saveToken" class="ghost">Применить</button>
+        <button id="probe" class="ghost">Проверить методы VK</button>
+      </div>
+      <div id="probeOut" class="probe hidden"></div>
+    </section>
+
+    <section class="card">
+      <h2>Поиск</h2>
+      <div class="row">
+        <input id="query" type="search" class="grow" placeholder="Исполнитель или название трека">
+        <label class="muted">на источник
+          <input id="limit" type="number" value="5" min="1" max="50">
+        </label>
+        <button id="search">Найти</button>
+      </div>
+      <div id="searchErrors" class="errors"></div>
+    </section>
+
+    <section class="card">
+      <h2>Результаты <span id="resultCount" class="muted"></span></h2>
+      <table id="results">
+        <thead>
+          <tr>
+            <th class="narrow"><input type="checkbox" id="checkAll" title="Выбрать все"></th>
+            <th>Источник</th>
+            <th>Исполнитель</th>
+            <th>Название</th>
+            <th>Время</th>
+            <th>Поток</th>
+            <th>Статус</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div class="row top-gap">
+        <button id="download" disabled>Скачать выбранные</button>
+        <label class="muted"><input type="checkbox" id="force"> перекачать</label>
+        <span id="jobStatus" class="muted"></span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>История</h2>
+      <div class="row">
+        <button id="refreshHistory" class="ghost">Обновить</button>
+        <span id="historyStats" class="muted"></span>
+      </div>
+      <table id="history">
+        <thead>
+          <tr>
+            <th>Статус</th>
+            <th>Источник</th>
+            <th>Исполнитель</th>
+            <th>Название</th>
+            <th>Файл</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

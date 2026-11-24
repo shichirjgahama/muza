@@ -61,6 +61,11 @@ def _build_parser() -> argparse.ArgumentParser:
     history = sub.add_parser("history", help="история загрузок")
     history.add_argument("-n", "--limit", type=int, default=20)
 
+    web = sub.add_parser("web", help="локальная веб-панель для тестирования")
+    web.add_argument("--host", default="127.0.0.1", help="адрес (по умолчанию только локально)")
+    web.add_argument("--port", type=int, default=8000)
+    web.add_argument("--no-browser", action="store_true", help="не открывать браузер")
+
     return parser
 
 
@@ -80,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_get(settings, console, args)
         if args.command == "history":
             return _cmd_history(settings, console, args)
+        if args.command == "web":
+            return _cmd_web(console, args)
     except ProviderError as exc:
         console.print(f"[bold red]Ошибка:[/] {exc}")
         return 1
@@ -201,6 +208,32 @@ def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace)
     console.print(table)
     summary = ", ".join(f"{key}: {value}" for key, value in sorted(stats.items()))
     console.print(f"Всего записей — {sum(stats.values())} ({summary})")
+    return 0
+
+
+def _cmd_web(console: Console, args: argparse.Namespace) -> int:
+
+    try:
+        import uvicorn
+    except ImportError:
+        console.print(
+            "[red]Нет fastapi/uvicorn.[/] Установите: "
+            "[bold]python -m pip install fastapi uvicorn[/]"
+        )
+        return 1
+
+    from .web.app import create_app
+
+    url = f"http://{args.host}:{args.port}"
+    console.print(f"[bold]Панель:[/] {url}  [dim](Ctrl+C — остановить)[/]")
+
+    if not args.no_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+
+    uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
     return 0
 
 
