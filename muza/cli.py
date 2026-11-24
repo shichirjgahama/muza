@@ -1,0 +1,344 @@
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+from rich.console import Console
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    SpinnerColumn,
+    TextColumn,
+)
+from rich.table import Table
+
+from . import __version__, providers
+from .config import Settings
+from .core.models import DownloadResult, Track
+from .core.provider import ProviderError, available_providers, create_provider
+from .downloader import Downloader
+from .storage.db import History
+
+
+def _setup_console() -> None:
+
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="muza",
+        description="Агрегатор музыки: поиск и загрузка с разных источников.",
+    )
+    parser.add_argument("--version", action="version", version=f"muza {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("providers", help="показать доступные источники")
+
+    search = sub.add_parser("search", help="найти треки")
+    search.add_argument("query", help="что искать")
+    search.add_argument("-p", "--provider", action="append", help="источник (можно несколько)")
+    search.add_argument("-n", "--limit", type=int, default=10, help="сколько на источник")
+    search.add_argument("--json", action="store_true", help="вывод в JSON Lines")
+
+    get = sub.add_parser("get", help="найти и скачать треки")
+    get.add_argument("query", help="что искать")
+    get.add_argument("-p", "--provider", action="append", help="источник (можно несколько)")
+    get.add_argument("-n", "--limit", type=int, default=5, help="сколько на источник")
+    get.add_argument("-o", "--out", type=Path, help="папка для загрузки")
+    get.add_argument("-y", "--yes", action="store_true", help="скачать всё без вопросов")
+    get.add_argument("--force", action="store_true", help="перекачать уже скачанное")
+    get.add_argument("--json", action="store_true", help="вывод в JSON Lines")
+
+    history = sub.add_parser("history", help="история загрузок")
+    history.add_argument("-n", "--limit", type=int, default=20)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    _setup_console()
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+    settings = Settings()
+    console = Console()
+
+    try:
+        if args.command == "providers":
+            return _cmd_providers(settings, console)
+        if args.command == "search":
+            return _cmd_search(settings, console, args)
+        if args.command == "get":
+            return _cmd_get(settings, console, args)
+        if args.command == "history":
+            return _cmd_history(settings, console, args)
+    except ProviderError as exc:
+        console.print(f"[bold red]Ошибка:[/] {exc}")
+        return 1
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Прервано[/]")
+        return 130
+
+    parser.print_help()
+    return 2
+
+
+def _cmd_providers(settings: Settings, console: Console) -> int:
+    table = Table(title="Источники музыки", header_style="bold")
+    table.add_column("Имя")
+    table.add_column("Название")
+    table.add_column("Статус")
+
+    for name, cls in sorted(available_providers().items()):
+        ok, reason = cls.is_available(settings)
+        status = "[green]доступен[/]" if ok else f"[yellow]нужна настройка: {reason}[/]"
+        table.add_row(name, cls.title, status)
+
+    console.print(table)
+    return 0
+
+
+def _cmd_search(settings: Settings, console: Console, args: argparse.Namespace) -> int:
+    tracks = _search_tracks(console, settings, args.query, args.provider, args.limit)
+    if not tracks:
+        console.print("[yellow]Ничего не найдено[/]")
+        return 0
+
+    if args.json:
+        for track in tracks:
+            print(json.dumps(track.to_dict(), ensure_ascii=False))
+    else:
+        _print_tracks(console, tracks)
+    return 0
+
+
+def _cmd_get(settings: Settings, console: Console, args: argparse.Namespace) -> int:
+    tracks = _search_tracks(console, settings, args.query, args.provider, args.limit)
+    if not tracks:
+        console.print("[yellow]Ничего не найдено[/]")
+        return 0
+
+    if args.json or args.yes:
+        selected = tracks
+    else:
+        _print_tracks(console, tracks)
+        selected = [tracks[i] for i in _ask_selection(len(tracks))]
+
+    if not selected:
+        console.print("Отменено")
+        return 0
+
+    history = History(settings.db_path)
+    downloader = Downloader(settings, history)
+    try:
+        if args.json:
+            results = downloader.download(selected, out_dir=args.out, force=args.force)
+            for result in results:
+                print(
+                    json.dumps(
+                        {
+                            "status": result.status,
+                            "provider": result.track.provider,
+                            "artist": result.track.artist,
+                            "title": result.track.title,
+                            "file": str(result.path) if result.path else None,
+                            "error": result.error,
+                        },
+                        ensure_ascii=False,
+                    )
+                )
+        else:
+            results = _download_with_progress(
+                console, downloader, selected, args.out, args.force
+            )
+            _print_results(console, results)
+    finally:
+        history.close()
+
+    return 0 if all(result.ok for result in results) else 1
+
+
+def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace) -> int:
+    history = History(settings.db_path)
+    try:
+        rows = history.recent(args.limit)
+        stats = history.stats()
+    finally:
+        history.close()
+
+    if not rows:
+        console.print("История пуста")
+        return 0
+
+    table = Table(title="История загрузок", header_style="bold")
+    table.add_column("Статус")
+    table.add_column("Источник")
+    table.add_column("Исполнитель")
+    table.add_column("Название")
+    table.add_column("Файл", overflow="fold")
+
+    for row in rows:
+        status = {
+            "done": "[green]скачан[/]",
+            "failed": "[red]ошибка[/]",
+        }.get(row["status"], row["status"])
+        table.add_row(
+            status,
+            row["provider"],
+            row["artist"] or "",
+            row["title"] or "",
+            row["path"] or row["error"] or "",
+        )
+
+    console.print(table)
+    summary = ", ".join(f"{key}: {value}" for key, value in sorted(stats.items()))
+    console.print(f"Всего записей — {sum(stats.values())} ({summary})")
+    return 0
+
+
+def _search_tracks(
+    console: Console,
+    settings: Settings,
+    query: str,
+    provider_names: list[str] | None,
+    limit: int,
+) -> list[Track]:
+    names = provider_names or sorted(available_providers())
+    tracks: list[Track] = []
+
+    for name in names:
+        try:
+            provider = create_provider(name, settings)
+        except ProviderError as exc:
+            console.print(f"[yellow]![/] {exc}")
+            continue
+        try:
+            found = provider.search(query, limit=limit)
+        except ProviderError as exc:
+            console.print(f"[yellow]![/] {name}: {exc}")
+            continue
+        tracks.extend(found)
+
+    return tracks
+
+
+def _print_tracks(console: Console, tracks: list[Track]) -> None:
+    table = Table(header_style="bold")
+    table.add_column("#", justify="right")
+    table.add_column("Источник")
+    table.add_column("Исполнитель")
+    table.add_column("Название")
+    table.add_column("Время", justify="right")
+
+    for index, track in enumerate(tracks, start=1):
+        table.add_row(
+            str(index), track.provider, track.artist, track.title, track.duration_str
+        )
+    console.print(table)
+
+
+def _print_results(console: Console, results: list[DownloadResult]) -> None:
+    labels = {
+        "saved": "[green]скачан[/]",
+        "exists": "[dim]уже есть[/]",
+        "failed": "[red]ошибка[/]",
+    }
+    table = Table(title="Результат", header_style="bold")
+    table.add_column("Статус")
+    table.add_column("Исполнитель")
+    table.add_column("Название")
+    table.add_column("Файл / ошибка", overflow="fold")
+
+    for result in results:
+        table.add_row(
+            labels.get(result.status, result.status),
+            result.track.artist,
+            result.track.title,
+            str(result.path) if result.path else (result.error or ""),
+        )
+    console.print(table)
+
+    saved = sum(1 for r in results if r.status == "saved")
+    skipped = sum(1 for r in results if r.status == "exists")
+    failed = sum(1 for r in results if r.status == "failed")
+    console.print(f"Скачано: {saved} · уже было: {skipped} · ошибок: {failed}")
+
+
+def _download_with_progress(
+    console: Console,
+    downloader: Downloader,
+    tracks: list[Track],
+    out_dir: Path | None,
+    force: bool,
+) -> list[DownloadResult]:
+    progress = Progress(
+        SpinnerColumn(),
+        TextColumn("[bold]Загрузка[/]"),
+        BarColumn(),
+        MofNCompleteColumn(),
+        TextColumn("{task.fields[current]}"),
+        console=console,
+    )
+    with progress:
+        task = progress.add_task("download", total=len(tracks), current="")
+
+        def on_start(track: Track) -> None:
+            progress.update(task, current=f"{track.artist} — {track.title}"[:70])
+
+        def on_done(_result: DownloadResult) -> None:
+            progress.advance(task)
+
+        return downloader.download(
+            tracks, out_dir=out_dir, force=force, on_start=on_start, on_done=on_done
+        )
+
+
+def _ask_selection(count: int) -> list[int]:
+    try:
+        raw = input("Что скачать? [1,3-5 / all / Enter — отмена]: ")
+    except (EOFError, KeyboardInterrupt):
+        return []
+    return _parse_selection(raw, count)
+
+
+def _parse_selection(raw: str, count: int) -> list[int]:
+    raw = raw.strip().lower()
+    if not raw:
+        return []
+    if raw in {"all", "a", "*", "все"}:
+        return list(range(count))
+
+    picked: set[int] = set()
+    for part in re.split(r"[,\s]+", raw):
+        if not part:
+            continue
+        if "-" in part:
+            left, _, right = part.partition("-")
+            try:
+                start, end = int(left), int(right)
+            except ValueError:
+                continue
+            for number in range(start, end + 1):
+                if 1 <= number <= count:
+                    picked.add(number - 1)
+        else:
+            try:
+                number = int(part)
+            except ValueError:
+                continue
+            if 1 <= number <= count:
+                picked.add(number - 1)
+
+    return sorted(picked)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
