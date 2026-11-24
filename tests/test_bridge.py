@@ -154,6 +154,43 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["data"][0]["id"], "331822730_109_bf235cfc6dfd4356c0")
 
+    def test_register_raw_deezer_track(self):
+        raw = {
+            "id": 123,
+            "title": "Song",
+            "artist": {"name": "Band", "id": 7},
+            "album": {"title": "Album", "cover_medium": "https://img.example/1.jpg"},
+            "duration": 100,
+            "preview": "https://audio.example/preview.mp3",
+        }
+        item = bridge.register_raw(raw)
+        self.assertEqual(item["id"], "dz123")
+        self.assertEqual(item["artist"], "Band")
+        self.assertEqual(item["cover"], "https://img.example/1.jpg")
+        self.assertTrue(bridge.has(item))
+
+    def test_download_uses_readable_filename(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        item = bridge._register(_track())
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            source = out / "ON MY OWN.mp3"
+            source.write_bytes(b"x")
+            result = SimpleNamespace(ok=True, path=source)
+            with patch.object(bridge, "Downloader") as downloader, patch.object(
+                bridge, "History"
+            ):
+                downloader.return_value.download.return_value = [result]
+                target = bridge.download_track(item, out)
+
+            self.assertIn("void, BABY BOI", target.name)
+            self.assertTrue(target.name.endswith(".mp3"))
+            self.assertFalse(target.name.startswith("mz"))
+            self.assertTrue(target.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import zlib
+import zlib
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ from typing import Any
 import requests
 
 from .. import providers as _providers
+from ..audio.paths import sanitize
 from ..config import APP_DIR, Settings
 from ..core.models import Track
 from ..core.provider import ProviderError, available_providers, create_provider
@@ -99,6 +101,43 @@ def _search(query: str, limit: int, providers: list[str] | None = None) -> dict:
         unique.setdefault((item["title"], item["artist"]), item)
     items = list(unique.values())
     return {"data": items, "total": len(items)}
+
+
+def register_raw(raw: dict) -> dict:
+
+    ident = f"dz{raw.get('id')}"
+    with LOCK:
+        if ident not in TRACKS:
+            artist = ((raw.get("artist") or {}).get("name") or "").strip() or "Unknown artist"
+            album = raw.get("album") if isinstance(raw.get("album"), dict) else {}
+            TRACKS[ident] = Track(
+                provider="deezer",
+                provider_id=str(raw.get("id")),
+                title=raw.get("title") or "Без названия",
+                artists=[artist],
+                album=album.get("title") or None,
+                duration=raw.get("duration"),
+                cover_url=album.get("cover_medium") or None,
+                stream_url=raw.get("preview") or "",
+                ext="mp3",
+            )
+            IDS[f"deezer:{raw.get('id')}"] = ident
+
+    artist_obj = raw.get("artist") if isinstance(raw.get("artist"), dict) else {}
+    artist = (artist_obj.get("name") or "").strip() or "Unknown artist"
+
+    try:
+        artist_id = int(artist_obj.get("id") or 0) or zlib.crc32(artist.encode("utf-8")) % 1_000_000
+    except (TypeError, ValueError):
+        artist_id = zlib.crc32(artist.encode("utf-8")) % 1_000_000
+    return {
+        "id": ident,
+        "title": raw.get("title") or "Без названия",
+        "artist": artist,
+        "artist_id": artist_id,
+        "cover": ((raw.get("album") or {}).get("cover_medium") or ""),
+        "duration": raw.get("duration") or 0,
+    }
 
 
 def sources() -> list[dict]:
@@ -230,7 +269,10 @@ def download_track(track_dict: dict, out_dir: Path) -> Path:
     if not result.ok or result.path is None:
         raise RuntimeError(result.error or "не удалось скачать трек")
 
-    target = out_dir / f"{track_dict['id']}{result.path.suffix}"
+    name = f"{sanitize(track.artist)} - {sanitize(track.title)}"
+    target = out_dir / f"{name}{result.path.suffix}"
+    if target.exists() and target != result.path:
+        target = out_dir / f"{name} ({track_dict['id']}){result.path.suffix}"
     if result.path != target:
         result.path.replace(target)
     return target

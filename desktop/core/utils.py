@@ -4,9 +4,10 @@ from PySide6.QtGui import QPixmap
 from config import API, HTTP, PROXIES
 
 try:
-    from muza.desktop.bridge import api as _muza_api
+    from muza.desktop.bridge import api as _muza_api, register_raw as _register_raw
 except ImportError:
     _muza_api = None
+    _register_raw = None
 
 
 class _StderrFilter(io.TextIOBase):
@@ -71,5 +72,11 @@ def load_pix(url, cb):
 
 
 def tr(t):
+
+    if isinstance(t.get("artist"), str) and "cover" in t:
+        return t
+
+    if _register_raw is not None and t.get("id") is not None:
+        return _register_raw(t)
     return {"id": t["id"], "title": t["title"], "artist": t["artist"]["name"], "artist_id": t["artist"]["id"],
             "cover": (t.get("album") or {}).get("cover_medium", ""), "duration": t.get("duration", 0)}

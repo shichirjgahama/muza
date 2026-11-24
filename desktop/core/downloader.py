@@ -11,7 +11,7 @@ except ImportError:
 
 URL_CACHE = {}
 PRELOADING = {}
-AUDIO_EXTS = ("m4a", "webm", "mp4", "opus", "mp3")
+AUDIO_EXTS = ("m4a", "webm", "opus", "mp3")
 PRELOAD_LOCK = threading.Lock()
 _TL = {}
 _CK = {"bad": False}
@@ -48,7 +48,8 @@ def _find_available_browser():
 
 def yt_opts(cookies=True):
     o = {
-        "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+
+        "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio",
         "quiet": True, "no_warnings": True, "noplaylist": True,
         "proxy": PROXY, "socket_timeout": 15,
         "extractor_args": {"youtube": {"player_client": ["tv", "web_creator", "ios", "android", "web"],
