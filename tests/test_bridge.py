@@ -120,6 +120,38 @@ class BridgeTests(unittest.TestCase):
         self.assertIn("vk", names)
         self.assertIn("youtube", names)
 
+    def test_vk_my_endpoint(self):
+        class Fake:
+            def my_music(self, limit=150, offset=0):
+                return ([_track("vk", "1")], 1754, 150)
+
+        with patch.object(bridge, "_vk_provider", return_value=Fake()):
+            result = bridge.api("/vk/my", limit=150)
+        self.assertEqual(result["total"], 1754)
+        self.assertEqual(result["next_offset"], 150)
+        self.assertEqual(len(result["data"]), 1)
+
+    def test_vk_playlists_endpoint(self):
+        class Fake:
+            def current_user_id(self):
+                return 331822730
+
+            def playlists(self, owner, limit=50, offset=0):
+                return [
+                    {
+                        "owner_id": owner,
+                        "id": 109,
+                        "access_key": "bf235cfc6dfd4356c0",
+                        "title": "look at me",
+                        "count": 11,
+                    }
+                ]
+
+        with patch.object(bridge, "_vk_provider", return_value=Fake()):
+            result = bridge.api("/vk/playlists")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["data"][0]["id"], "331822730_109_bf235cfc6dfd4356c0")
+
 
 if __name__ == "__main__":
     unittest.main()

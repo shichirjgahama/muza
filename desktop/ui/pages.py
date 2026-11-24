@@ -376,3 +376,84 @@ class HistoryPage(QWidget):
         yes = QMessageBox.StandardButton.Yes
         if QMessageBox.question(self, "История", "Очистить историю? Раздел «Итоги» тоже обнулится.") == yes:
             self.main.prof.d["history"] = []; self.main.prof.save(); self.refresh(); self.main.note("История очищена")
+
+
+class VKMyPage(QWidget):
+
+    def __init__(self, main):
+        super().__init__(); self.main = main
+        self.total = 0; self.next_offset = 0
+        v = QVBoxLayout(self); top = QHBoxLayout(); v.addLayout(top)
+        top.addWidget(page_header("Моя музыка VK", "Только ваша библиотека — по токену из .env"))
+        top.addStretch()
+        self.limit = QLineEdit("150"); self.limit.setFixedWidth(60); top.addWidget(self.limit)
+        load = QPushButton("Загрузить"); load.clicked.connect(lambda: self.fetch(0)); top.addWidget(load)
+        self.more = QPushButton("Ещё"); self.more.clicked.connect(lambda: self.fetch(self.next_offset))
+        self.more.hide(); top.addWidget(self.more)
+        self.info = QLabel(""); v.addWidget(self.info)
+        self.tl = TrackList(main); self.tl.play.connect(main.play_list)
+        v.addWidget(self.tl.wrap("wave", "Ваша музыка в VK",
+                                 "Нажмите «Загрузить», чтобы прочитать личную библиотеку."), 1)
+
+    def fetch(self, offset):
+        def work():
+            try: limit = int(self.limit.text())
+            except ValueError: limit = 150
+            return api("/vk/my", limit=limit, offset=offset)
+        bg(work, self.apply_result)
+
+    def apply_result(self, r):
+        if not r: return
+        if r.get("error"):
+            self.info.setText(r["error"]); return
+        items = r.get("data") or []
+        tracks = (self.tl.tracks + items) if self.next_offset else items
+        self.tl.set_tracks(tracks)
+        self.total = r.get("total") or len(tracks)
+        self.next_offset = r.get("next_offset") or len(tracks)
+        left = max(0, self.total - self.next_offset)
+        self.info.setText(f"Показано {len(tracks)} из {self.total}" + (f" · осталось {left}" if left else ""))
+        self.more.setVisible(left > 0)
+
+
+class VKPlaylistsPage(QWidget):
+
+    def __init__(self, main):
+        super().__init__(); self.main = main; self.items = []
+        v = QVBoxLayout(self); top = QHBoxLayout(); v.addLayout(top)
+        top.addWidget(page_header("Плейлисты VK", "Ваши плейлисты из личного аккаунта"))
+        top.addStretch()
+        refresh = QPushButton("Обновить"); refresh.clicked.connect(self.refresh); top.addWidget(refresh)
+        body = QHBoxLayout(); v.addLayout(body, 1)
+        self.pl = QListWidget(); self.pl.setFixedWidth(360)
+        self.pl.currentRowChanged.connect(self.open_playlist); body.addWidget(self.pl)
+        self.tl = TrackList(main); self.tl.play.connect(main.play_list)
+        body.addWidget(self.tl.wrap("folder", "Выберите плейлист",
+                                    "Слева — ваши плейлисты VK, справа — их треки."), 1)
+        self.info = QLabel(""); v.addWidget(self.info)
+
+    def refresh(self):
+        bg(lambda: api("/vk/playlists"), self.on_list)
+
+    def on_list(self, r):
+        self.pl.clear(); self.items = (r or {}).get("data") or []
+        if (r or {}).get("error"):
+            self.info.setText(r["error"]); return
+        if not self.items:
+            self.pl.addItem("Плейлистов нет или нет доступа"); return
+        for item in self.items:
+            self.pl.addItem(f"{item['title']}  ·  {item['count']} треков")
+
+    def open_playlist(self, row):
+        if not 0 <= row < len(self.items): return
+        item = self.items[row]
+        self.tl.skeleton()
+        bg(lambda: api(f"/vk/playlist/{item['id']}"), self.on_tracks)
+
+    def on_tracks(self, r):
+        if not r: return
+        if r.get("error"):
+            self.info.setText(r["error"]); return
+        tracks = r.get("data") or []
+        self.tl.set_tracks(tracks)
+        self.info.setText(f"{r.get('title') or 'Плейлист'}: {len(tracks)} из {r.get('total', len(tracks))}")

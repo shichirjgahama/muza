@@ -181,6 +181,24 @@ class VKProvider(Provider):
 
         return self._collect(lambda off, size: self._page("audio.get", off, size), limit, offset)
 
+    def current_user_id(self) -> int | None:
+        response = self._call("users.get")
+        if isinstance(response, list) and response:
+            try:
+                return int(response[0].get("id") or 0) or None
+            except (TypeError, ValueError):
+                return None
+        return None
+
+    def playlists(self, owner_id: int, limit: int = 50, offset: int = 0) -> list[dict]:
+
+        response = self._call(
+            "audio.getPlaylists", owner_id=owner_id, count=limit, offset=offset
+        )
+        if isinstance(response, dict):
+            return response.get("items") or []
+        return response or []
+
     def _page(self, method: str, offset: int, count: int, **params):
         response = self._call(method, offset=offset, count=count, **params)
         if isinstance(response, dict):

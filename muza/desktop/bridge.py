@@ -119,8 +119,76 @@ def sources() -> list[dict]:
     return result
 
 
+def _vk_provider():
+    return create_provider("vk", _settings())
+
+
+def vk_my(limit: int = 150, offset: int = 0) -> dict:
+
+    try:
+        provider = _vk_provider()
+        tracks, total, next_offset = provider.my_music(limit=limit, offset=offset)
+        return {
+            "data": [_register(track) for track in tracks],
+            "total": total,
+            "next_offset": next_offset,
+        }
+    except Exception as exc:
+        return {"data": [], "total": 0, "error": str(exc)}
+
+
+def vk_playlists() -> dict:
+
+    try:
+        provider = _vk_provider()
+        owner = provider.current_user_id()
+        if owner is None:
+            return {"data": [], "error": "не удалось определить id аккаунта"}
+        items = provider.playlists(owner)
+        return {
+            "data": [
+                {
+                    "id": f"{pl.get('owner_id')}_{pl.get('id')}_{pl.get('access_key', '')}",
+                    "title": pl.get("title") or "Без названия",
+                    "count": pl.get("count") or 0,
+                }
+                for pl in items
+            ],
+            "total": len(items),
+        }
+    except Exception as exc:
+        return {"data": [], "error": str(exc)}
+
+
+def vk_playlist(ident: str, limit: int = 150, offset: int = 0) -> dict:
+
+    ref = parse_link(ident, kind="playlist")
+    if ref is None:
+        return {"data": [], "error": "некорректный id плейлиста"}
+    try:
+        resolved = _vk_provider().resolve_ref(ref, limit=limit, offset=offset)
+        return {
+            "data": [_register(track) for track in resolved.tracks],
+            "title": resolved.title,
+            "total": resolved.total,
+            "next_offset": resolved.next_offset,
+        }
+    except Exception as exc:
+        return {"data": [], "error": str(exc)}
+
+
 def api(path: str, **params: Any) -> dict:
 
+    if path == "/vk/my":
+        return vk_my(int(params.get("limit", 150)), int(params.get("offset", 0)))
+    if path == "/vk/playlists":
+        return vk_playlists()
+    if path.startswith("/vk/playlist/"):
+        return vk_playlist(
+            path.rsplit("/", 1)[1],
+            int(params.get("limit", 150)),
+            int(params.get("offset", 0)),
+        )
     if path == "/search":
         raw = params.get("providers")
         if isinstance(raw, str):
@@ -141,7 +209,7 @@ def has(track_dict: dict) -> bool:
     return track_dict.get("id") in TRACKS
 
 
-def play_url(track_dict: dict, cache_dir: Path) -> str:
+def download_track(track_dict: dict, out_dir: Path) -> Path:
 
     track = TRACKS.get(track_dict.get("id"))
     if track is None or not track.stream_url:
@@ -154,17 +222,22 @@ def play_url(track_dict: dict, cache_dir: Path) -> str:
     )
     history = History(settings.db_path)
     try:
-        result = Downloader(settings, history).download([track], out_dir=cache_dir)[0]
+        result = Downloader(settings, history).download([track], out_dir=out_dir)[0]
     finally:
         history.close()
 
     if not result.ok or result.path is None:
         raise RuntimeError(result.error or "не удалось скачать трек")
 
-    target = cache_dir / f"{track_dict['id']}{result.path.suffix}"
+    target = out_dir / f"{track_dict['id']}{result.path.suffix}"
     if result.path != target:
         result.path.replace(target)
-    return target.as_uri()
+    return target
+
+
+def play_url(track_dict: dict, cache_dir: Path) -> str:
+
+    return download_track(track_dict, cache_dir).as_uri()
 
 
 def clear() -> None:

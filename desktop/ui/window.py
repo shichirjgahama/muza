@@ -16,7 +16,8 @@ from core.recommender import Recommender
 from core.utils import _StderrFilter, api, bg, init_dispatcher, load_pix, post, tr
 from ui.dialogs import EqDialog, Onboarding, SettingsDialog
 from ui.icons import circle, ico, rounded
-from ui.pages import ArtistPage, HistoryPage, PlaylistsPage, QueuePage, StatsPage, TastePage, WavePage
+from ui.pages import (ArtistPage, HistoryPage, PlaylistsPage, QueuePage, StatsPage, TastePage,
+                      VKMyPage, VKPlaylistsPage, WavePage)
 from ui.theme import STYLE, style_for
 from ui.widgets import DropBar, FadeCover, IconBtn, Toast, TrackList, fmt
 from PySide6.QtGui import QColor
@@ -28,6 +29,11 @@ from config import ACCENT
 from core.logs import setup_logging
 from core.searchfix import query_variants
 from ui.crash import install_crash_handler
+
+try:
+    from muza.desktop import bridge as _bridge
+except ImportError:
+    _bridge = None
 from ui.lyrics import LyricsDialog
 from ui.mini import MiniPlayer
 from ui.pages import NewReleasesPage
@@ -60,16 +66,21 @@ class Main(QMainWindow):
         lh.addWidget(li); lh.addWidget(logo); lh.addStretch(); sv.addWidget(lw)
         grp = QButtonGroup(self)
         sv.setSpacing(2); sv.setContentsMargins(0, 8, 0, 10)
-        for ic, name, page in [("#", "МУЗЫКА", None), ("wave", "Моя волна", 0), ("note", "Очередь", 8), ("search", "Поиск", 1), ("sparkle", "Новинки", 10),
-                               ("#", "МЕДИАТЕКА", None), ("heart", "Любимое", 2), ("clock", "История", 9),
-                               ("folder", "Плейлисты", 4), ("download", "Скачанное", 6),
-                               ("#", "ПРОФИЛЬ", None), ("chart", "Мой вкус", 3), ("trophy", "Итоги", 5)]:
+        for ic, name, page in [("#", "КАТАЛОГ", None), ("search", "Поиск", 1), ("sparkle", "Новинки", 10),
+                               ("note", "Очередь", 8),
+                               ("#", "МОЯ МЕДИА ТЕКА", None), ("wave", "Моя музыка VK", 11),
+                               ("folder", "Плейлисты VK", 12), ("heart", "Любимое", 2),
+                               ("folder", "Плейлисты", 4),
+                               ("#", "ОФЛАЙН", None), ("download", "Скачанное", 6),
+                               ("clock", "История", 9),
+                               ("#", "ПРОФИЛЬ", None), ("chart", "Мой вкус", 3),
+                               ("trophy", "Итоги", 5), ("wave", "Моя волна", 0)]:
             if ic == "#":
                 sec = QLabel(name); sec.setObjectName("section"); sv.addWidget(sec); continue
             b = QPushButton("  " + name); b.setObjectName("nav"); b.setCheckable(True)
             b.setIcon(ico(ic)); b.setIconSize(QSize(22, 22))
             b.clicked.connect(lambda _, i=page: self.nav(i)); grp.addButton(b); sv.addWidget(b)
-            if page == 0: b.setChecked(True)
+            if page == 1: b.setChecked(True)
         sv.addStretch()
         more = QPushButton("Изменить артистов"); more.clicked.connect(self.more_artists); sv.addWidget(more)
         stg = QPushButton("  Настройки"); stg.setIcon(ico("sliders")); stg.setIconSize(QSize(18, 18))
@@ -128,6 +139,9 @@ class Main(QMainWindow):
         self.queuepage = QueuePage(self); self.stack.addWidget(self.queuepage)
         self.histpage = HistoryPage(self); self.stack.addWidget(self.histpage)
         self.newpage = NewReleasesPage(self); self.stack.addWidget(self.newpage)
+        self.vkmy = VKMyPage(self); self.stack.addWidget(self.vkmy)
+        self.vkpl = VKPlaylistsPage(self); self.stack.addWidget(self.vkpl)
+        self.stack.setCurrentIndex(1)
 
         bwrap = QWidget(); bwl = QVBoxLayout(bwrap); bwl.setContentsMargins(14, 4, 14, 14)
         bar = QWidget(); bar.setObjectName("bar"); bar.setAttribute(Qt.WA_StyledBackground, True); bar.setFixedHeight(88)
@@ -186,6 +200,7 @@ class Main(QMainWindow):
         if i == 8: self.queuepage.refresh()
         if i == 9: self.histpage.refresh()
         if i == 10: self.newpage.refresh()
+        if i == 12: self.vkpl.refresh()
     def more_artists(self):
         dlg = Onboarding(self)
         if dlg.exec(): self.add_artists(dlg.sel); self.wavepage.rebuild()
@@ -465,9 +480,15 @@ class Main(QMainWindow):
             if x["id"] == t["id"] and Path(x["file"]).exists(): return x
         return None
     def download(self, t):
-        if not yt_dlp: self.note("Для скачивания нужен yt-dlp"); return
         if self.dl_of(t) or t["id"] in self.dl_busy: return
         self.dl_busy.add(t["id"]); self.note(f"Скачиваю: {t['title']}")
+        if _bridge is not None and _bridge.has(t):
+            work = lambda: _bridge.download_track(t, DL)
+        else:
+            if not yt_dlp:
+                self.dl_busy.discard(t["id"])
+                self.note("Для скачивания нужен yt-dlp"); return
+            work = lambda: fetch_audio(t, DL)
         def done(path):
             self.dl_busy.discard(t["id"])
             if path and Path(path).exists():
@@ -475,7 +496,7 @@ class Main(QMainWindow):
                 self.note("Скачано: " + t["title"])
                 if self.stack.currentIndex() == 6: self.nav(6)
             else: self.note("Не удалось скачать трек")
-        bg(lambda: fetch_audio(t, DL), done)
+        bg(work, done)
     def remove_download(self, t):
         x = self.dl_of(t)
         if x:
