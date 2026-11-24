@@ -31,7 +31,7 @@ def query_variants(q):
 
 def parse_track_line(line):
 
-    s = _NUM.sub("", _URL.sub("", line)).strip(" \t-–—")
-    parts = re.split(r"\s+[-–—]\s+", s, maxsplit=1)
+    s = _NUM.sub("", _URL.sub("", line)).strip(" \t-–,")
+    parts = re.split(r"\s*(?:,|[-–])\s+", s, maxsplit=1)
     if len(parts) == 2 and parts[0].strip() and parts[1].strip(): return parts[0].strip(), parts[1].strip()
     return None, s

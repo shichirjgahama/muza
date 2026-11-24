@@ -14,7 +14,7 @@ class MiniPlayer(QWidget):
         hl = QHBoxLayout(self); hl.setContentsMargins(12, 10, 10, 10)
         self.cover = FadeCover(); hl.addWidget(self.cover)
         col = QVBoxLayout(); col.setSpacing(0); col.addStretch()
-        self.ttl = QLabel("—"); self.ttl.setStyleSheet("font-weight:bold"); self.art = QLabel(""); self.art.setStyleSheet("color:#9aa0a6")
+        self.ttl = QLabel("-"); self.ttl.setStyleSheet("font-weight:bold"); self.art = QLabel(""); self.art.setStyleSheet("color:#9aa0a6")
         col.addWidget(self.ttl); col.addWidget(self.art); col.addStretch(); hl.addLayout(col, 1)
         self.prev = IconBtn("prev"); self.prev.clicked.connect(lambda: main.prev())
         self.pp = IconBtn("play", 20, True); self.pp.clicked.connect(lambda: main.toggle_pause())

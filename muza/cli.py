@@ -180,7 +180,7 @@ def _cmd_vk(settings: Settings, console: Console, args: argparse.Namespace) -> i
         resolved = provider.resolve_ref(ref, limit=args.limit, offset=args.offset)
 
     console.print(
-        f"[dim]VK · {resolved.title or '—'}: показано {len(resolved.tracks)} "
+        f"[dim]VK · {resolved.title or '-'}: показано {len(resolved.tracks)} "
         f"из {resolved.total}[/]"
     )
     if not resolved.tracks:
@@ -279,7 +279,7 @@ def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace)
 
     console.print(table)
     summary = ", ".join(f"{key}: {value}" for key, value in sorted(stats.items()))
-    console.print(f"Всего записей — {sum(stats.values())} ({summary})")
+    console.print(f"Всего записей, {sum(stats.values())} ({summary})")
     return 0
 
 
@@ -320,7 +320,7 @@ def _cmd_web(console: Console, args: argparse.Namespace) -> int:
     from .web.app import create_app
 
     url = f"http://{args.host}:{args.port}"
-    console.print(f"[bold]Панель:[/] {url}  [dim](Ctrl+C — остановить)[/]")
+    console.print(f"[bold]Панель:[/] {url}  [dim](Ctrl+C, остановить)[/]")
 
     if not args.no_browser:
         import threading
@@ -359,7 +359,7 @@ def _search_tracks(
             console.print(f"[yellow]![/] {exc}")
             return []
         console.print(
-            f"[dim]VK · {resolved.title or '—'}: показано {len(resolved.tracks)} "
+            f"[dim]VK · {resolved.title or '-'}: показано {len(resolved.tracks)} "
             f"из {resolved.total}[/]"
         )
         return resolved.tracks
@@ -444,7 +444,7 @@ def _download_with_progress(
         task = progress.add_task("download", total=len(tracks), current="")
 
         def on_start(track: Track) -> None:
-            progress.update(task, current=f"{track.artist} — {track.title}"[:70])
+            progress.update(task, current=f"{track.artist}, {track.title}"[:70])
 
         def on_done(_result: DownloadResult) -> None:
             progress.advance(task)
@@ -456,7 +456,7 @@ def _download_with_progress(
 
 def _ask_selection(count: int) -> list[int]:
     try:
-        raw = input("Что скачать? [1,3-5 / all / Enter — отмена]: ")
+        raw = input("Что скачать? [1,3-5 / all / Enter, отмена]: ")
     except (EOFError, KeyboardInterrupt):
         return []
     return _parse_selection(raw, count)

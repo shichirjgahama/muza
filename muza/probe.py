@@ -36,7 +36,7 @@ def _describe(response) -> str:
             first = items[0]
             url = str(first.get("url") or "")
             kind = "m3u8" if ".m3u8" in url else ("прямая ссылка" if url else "без url")
-            detail += f"; первый: {first.get('artist')} — {first.get('title')} [{kind}]"
+            detail += f"; первый: {first.get('artist')}, {first.get('title')} [{kind}]"
         return detail
 
     keys = ", ".join(sorted(response)[:6]) or "пусто"

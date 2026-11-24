@@ -61,7 +61,7 @@ def parse(raw: str | None) -> VkToken:
     if payload is None:
         if "://" in text or text.startswith(("vk.com", "oauth.vk.com")):
             raise VkTokenError(
-                "в строке нет access_token — скопируйте адрес целиком "
+                "в строке нет access_token, скопируйте адрес целиком "
                 "после входа или сам токен"
             )
         return VkToken(text)

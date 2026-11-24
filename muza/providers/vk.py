@@ -149,7 +149,7 @@ class VKProvider(Provider):
         response = self._call("audio.getById", audios=ref.audios_param)
         items = response if isinstance(response, list) else []
         if not items:
-            raise ProviderError("VK: трек не найден — возможно, он удалён или закрыт")
+            raise ProviderError("VK: трек не найден, возможно, он удалён или закрыт")
         track = self._to_track(items[0])
         if not track.stream_url:
             raise ProviderError("VK: трек без ссылки на поток (платный или удалён)")

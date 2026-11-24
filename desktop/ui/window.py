@@ -153,7 +153,7 @@ class Main(QMainWindow):
         bar.setGraphicsEffect(sh); bwl.addWidget(bar); outer.addWidget(bwrap)
         bh = QHBoxLayout(bar); bh.setContentsMargins(18, 8, 18, 8)
         self.cover = FadeCover(); self.cover.customContextMenuRequested.connect(self.cover_menu); bh.addWidget(self.cover)
-        info = QVBoxLayout(); self.ttl = QLabel("—"); self.art = QLabel("")
+        info = QVBoxLayout(); self.ttl = QLabel("-"); self.art = QLabel("")
         self.ttl.setStyleSheet("font-weight:bold"); self.art.setStyleSheet("color:#9aa0a6")
         self.badge = QLabel(); self.badge.hide()
         trow = QHBoxLayout(); trow.setSpacing(8); trow.addWidget(self.ttl); trow.addWidget(self.badge); trow.addStretch()
@@ -301,7 +301,7 @@ class Main(QMainWindow):
             if not url:
                 self.fails += 1
                 if self.fails >= 4:
-                    self.note("Не удаётся загрузить треки — проверьте VPN/интернет"); self.set_badge("none"); return
+                    self.note("Не удаётся загрузить треки, проверьте VPN/интернет"); self.set_badge("none"); return
                 self.note("Трек недоступен, переключаю..."); self.next(auto=True); return
             self.cur_full = kind != "preview"; self.cur_kind = kind; self.set_badge(kind)
             self.player.play_url(QUrl(url), kind, start_vol=0.0); self._fade(0.0, self.player._vol, 500)
@@ -444,8 +444,8 @@ class Main(QMainWindow):
     def quit_app(self): self._quitting = True; self.close()
     def show_tour(self): Tour(self).exec(); self.set_pref("tour_done", True)
     def after_start(self):
-        if self.prof.recovered == "backup": self.note("Профиль был повреждён — восстановлен из резервной копии")
-        elif self.prof.recovered == "empty": self.note("Профиль был повреждён и не восстановлен — начинаем заново")
+        if self.prof.recovered == "backup": self.note("Профиль был повреждён, восстановлен из резервной копии")
+        elif self.prof.recovered == "empty": self.note("Профиль был повреждён и не восстановлен, начинаем заново")
         elif not self.prof.d.get("tour_done"): self.show_tour()
     def after_profile_import(self):
         self.wavepage.rebuild(); self.nav(0); self.note("Профиль загружен")
@@ -469,7 +469,7 @@ class Main(QMainWindow):
     def cover_menu(self, pos):
         if self.cur: self.track_menu(self.cur, self.cover.mapToGlobal(pos))
     def share(self, t):
-        QApplication.clipboard().setText(f"{t['artist']} — {t['title']}\nhttps://www.deezer.com/track/{t['id']}")
+        QApplication.clipboard().setText(f"{t['artist']}, {t['title']}\nhttps://www.deezer.com/track/{t['id']}")
         self.note("Название и ссылка скопированы")
     def ban_artist(self, t):
         a = self.prof.d["artists"].setdefault(str(t["artist_id"]), {"name": t["artist"], "w": 0.0}); a["w"] = -10.0
@@ -546,7 +546,7 @@ class Main(QMainWindow):
         elif a == notme: self.ban_artist(t)
         elif a == snooze: self.snooze(t)
         elif a == share: self.share(t)
-        elif a == copy: QApplication.clipboard().setText(f"{t['artist']} — {t['title']}"); self.note("Название скопировано")
+        elif a == copy: QApplication.clipboard().setText(f"{t['artist']}, {t['title']}"); self.note("Название скопировано")
     def on_vol(self, v):
         if self._fa: self._fa.stop()
         self.player.setVolume(v / 100); self.prof.d["vol"] = v; self.wavepage.viz.vol = v / 100
@@ -569,7 +569,7 @@ class Main(QMainWindow):
         self._lyr.show(); self._lyr.raise_()
     def set_now(self, t):
         self.ttl.setText(t["title"]); self.art.setText(t["artist"])
-        self.wavepage.now.setText(f"Сейчас: {t['artist']} — {t['title']}"); self.mini.update_now(t)
+        self.wavepage.now.setText(f"Сейчас: {t['artist']}, {t['title']}"); self.mini.update_now(t)
         self.set_heart(self.prof.is_liked(t))
         if not t["cover"]: self.cover.clear()
         else: load_pix(t["cover"], lambda p: self.cur is t and self.cover.set_pixmap(rounded(p, 60, 10)))
@@ -600,7 +600,7 @@ class Main(QMainWindow):
             except OSError: pass
         self.fails += 1
         if self.fails >= 4:
-            self.note("Не удаётся воспроизвести треки — проверьте VPN/интернет"); self.player.stop(); return
+            self.note("Не удаётся воспроизвести треки, проверьте VPN/интернет"); self.player.stop(); return
         self.note("Трек не открылся, пробую следующий"); self.next(auto=True)
 
 
@@ -618,7 +618,7 @@ def main():
     setup_logging(); clean_tmp()
     if sys.stderr: sys.stderr = _StderrFilter(sys.stderr)
     if not yt_dlp:
-        print("ВНИМАНИЕ: yt-dlp не установлен — будет играть только превью. Установите: pip install yt-dlp")
+        print("ВНИМАНИЕ: yt-dlp не установлен, будет играть только превью. Установите: pip install yt-dlp")
     app = QApplication(sys.argv); app.setStyle("Fusion"); setup_font(app); app.setStyleSheet(STYLE)
     init_dispatcher(); install_crash_handler(); w = Main(); w.apply_theme(w.prof.d.get("theme", "Полночь"))
     if not w.prof.d["ready"]:

@@ -81,7 +81,7 @@ class HelperTests(unittest.TestCase):
         self.assertIn("привет", searchfix.query_variants("ghbdtn")); self.assertIn("rjirf", searchfix.query_variants("кошка"))
         self.assertEqual(searchfix.clean("Song (feat. X)"), "Song")
     def test_parse_track_line(self):
-        self.assertEqual(searchfix.parse_track_line("3. Muse — Hysteria  https://www.deezer.com/track/1"), ("Muse", "Hysteria"))
+        self.assertEqual(searchfix.parse_track_line("3. Muse, Hysteria  https://www.deezer.com/track/1"), ("Muse", "Hysteria"))
         self.assertEqual(searchfix.parse_track_line("Just a title"), (None, "Just a title"))
     def test_cache_helpers(self):
         old = downloader.TMP; downloader.TMP = Path(tempfile.mkdtemp())

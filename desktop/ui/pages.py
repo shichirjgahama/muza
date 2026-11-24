@@ -42,7 +42,7 @@ class WavePage(QWidget):
         col = QVBoxLayout(); top.addLayout(col); top.addStretch()
         self.viz = Visualizer(); top.addWidget(self.viz)
         h = QLabel("Моя волна"); h.setObjectName("h1"); col.addStretch(); col.addWidget(h)
-        self.sub = QLabel("Нажмите на круг — волна подстроится под ваш вкус")
+        self.sub = QLabel("Нажмите на круг, волна подстроится под ваш вкус")
         self.now = QLabel(""); self.now.setStyleSheet(f"color:{ACCENT}")
         col.addWidget(self.sub); col.addWidget(self.now)
         seg = QWidget(); sl = QHBoxLayout(seg); sl.setContentsMargins(0, 8, 0, 0); sl.setSpacing(6)
@@ -202,7 +202,7 @@ class StatsPage(QWidget):
         for i, (n_, c_) in enumerate(by_artist.most_common(5), 1): self.add(rank_row(i, n_, c_ / mx, f"{c_}×", animate=anim))
         self.sec("Топ треков"); mt = by_track.most_common(1)[0][1]
         for i, ((t_, a_), c_) in enumerate(by_track.most_common(5), 1):
-            self.add(rank_row(i, f"{t_} — {a_}", c_ / mt, f"{c_}×", 330, anim))
+            self.add(rank_row(i, f"{t_}, {a_}", c_ / mt, f"{c_}×", 330, anim))
         parts = {"Ночь": 0, "Утро": 0, "День": 0, "Вечер": 0}; keys = list(parts)
         for x in h: parts[keys[time.localtime(x["ts"]).tm_hour // 6]] += 1
         self.sec(f"Когда вы слушаете  ·  чаще всего: {max(parts, key=parts.get).lower()}")
@@ -249,7 +249,7 @@ class PlaylistsPage(QWidget):
         elif p.lower().endswith(".m3u"):
             text = "#EXTM3U\n" + "".join(f"#EXTINF:{t.get('duration', 0)},{t['artist']} - {t['title']}\n{link(t)}\n" for t in tracks)
         else:
-            text = f"{self.cur}\n\n" + "\n".join(f"{i}. {t['artist']} — {t['title']}   {link(t)}" for i, t in enumerate(tracks, 1))
+            text = f"{self.cur}\n\n" + "\n".join(f"{i}. {t['artist']}, {t['title']}   {link(t)}" for i, t in enumerate(tracks, 1))
         Path(p).write_text(text, "utf-8"); self.main.note("Плейлист экспортирован")
     def open(self, n): self.cur = n or None; self.tl.set_tracks(self.main.prof.d["playlists"].get(self.cur, []))
     def delete(self):
@@ -300,7 +300,7 @@ class NewReleasesPage(QWidget):
         body = QHBoxLayout(); v.addLayout(body, 1)
         self.al = QListWidget(); self.al.setFixedWidth(360); self.al.currentRowChanged.connect(self.open_album); body.addWidget(self.al)
         self.tl = TrackList(main); self.tl.play.connect(main.play_list)
-        body.addWidget(self.tl.wrap("sparkle", "Выберите релиз", "Слева — новые альбомы и синглы за последние полгода."), 1)
+        body.addWidget(self.tl.wrap("sparkle", "Выберите релиз", "Слева, новые альбомы и синглы за последние полгода."), 1)
     def refresh(self, force=False):
         if not force and self.albums and time.time() - self.ts < 3600: return
         arts = [(aid, a) for aid, a in sorted(self.main.prof.d["artists"].items(), key=lambda kv: -kv[1]["w"]) if a["w"] > 0][:12]
@@ -321,7 +321,7 @@ class NewReleasesPage(QWidget):
             if r is None: self.al.addItem("Не удалось загрузить (сеть/VPN)"); return
             self.albums = r; self.ts = time.time()
             if not r: self.al.addItem("Новых релизов пока нет"); return
-            for x in r: self.al.addItem(f"{x['title']} — {x['_artist']}\n{x.get('release_date', '')}")
+            for x in r: self.al.addItem(f"{x['title']}, {x['_artist']}\n{x.get('release_date', '')}")
         bg(work, done)
     def open_album(self, row):
         if not 0 <= row < len(self.albums): return
@@ -350,7 +350,7 @@ class QueuePage(QWidget):
                                  "Запустите волну или добавьте треки: правый клик по треку → «Добавить в очередь»."), 1)
     def refresh(self):
         m = self.main; up = m.queue[m.idx + 1:] if m.idx >= 0 else list(m.queue)
-        self.now.setText(f"Сейчас играет: {m.cur['artist']} — {m.cur['title']}" if m.cur else "Ничего не играет")
+        self.now.setText(f"Сейчас играет: {m.cur['artist']}, {m.cur['title']}" if m.cur else "Ничего не играет")
         self.cnt.setText(f"Далее: {len(up)}" + ("   ·   волна подбирает новые треки сама" if m.wave else ""))
         self.tl.set_tracks(up)
 
@@ -384,7 +384,7 @@ class VKMyPage(QWidget):
         super().__init__(); self.main = main
         self.total = 0; self.next_offset = 0
         v = QVBoxLayout(self); top = QHBoxLayout(); v.addLayout(top)
-        top.addWidget(page_header("Моя музыка VK", "Только ваша библиотека — по токену из .env"))
+        top.addWidget(page_header("Моя музыка VK", "Только ваша библиотека, по токену из .env"))
         top.addStretch()
         self.limit = QLineEdit("150"); self.limit.setFixedWidth(60); top.addWidget(self.limit)
         load = QPushButton("Загрузить"); load.clicked.connect(lambda: self.fetch(0)); top.addWidget(load)
@@ -429,7 +429,7 @@ class VKPlaylistsPage(QWidget):
         self.pl.currentRowChanged.connect(self.open_playlist); body.addWidget(self.pl)
         self.tl = TrackList(main); self.tl.play.connect(main.play_list)
         body.addWidget(self.tl.wrap("folder", "Выберите плейлист",
-                                    "Слева — ваши плейлисты VK, справа — их треки."), 1)
+                                    "Слева, ваши плейлисты VK, справа, их треки."), 1)
         self.info = QLabel(""); v.addWidget(self.info)
 
     def refresh(self):

@@ -27,7 +27,7 @@ class LyricsDialog(QDialog):
         self.track = t; self.gen += 1; g = self.gen; self.times = []; self.cur = -1
         self.stack.setCurrentIndex(0)
         if not t: self.title.setText("Ничего не играет"); self.info.setText(""); return
-        self.title.setText(f"{t['artist']} — {t['title']}"); self.info.setText("Загрузка текста...")
+        self.title.setText(f"{t['artist']}, {t['title']}"); self.info.setText("Загрузка текста...")
         bg(lambda: fetch_lyrics(t["artist"], t["title"]), lambda r: g == self.gen and self._show(r))
     def _show(self, r):
         if r is None: self.info.setText("Не удалось загрузить текст (проверьте сеть/VPN)"); return

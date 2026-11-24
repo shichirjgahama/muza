@@ -15,7 +15,7 @@ def build_report(tb_text):
     except Exception: qt = "?"
     try: ytv = yt_dlp.version.__version__ if yt_dlp else "нет"
     except Exception: ytv = "есть"
-    return "\n".join(["PyMusic Wave — отчёт об ошибке", f"Python {sys.version.split()[0]} · {platform.platform()}",
+    return "\n".join(["PyMusic Wave, отчёт об ошибке", f"Python {sys.version.split()[0]} · {platform.platform()}",
                       f"PySide6 {qt} · VLC: {'есть' if vlc else 'нет'} · yt-dlp: {ytv}", "", tb_text,
                       "--- последние строки журнала ---", log_tail(40)])
 

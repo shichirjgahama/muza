@@ -122,7 +122,7 @@ def full_url(t, tok=None, box=None, lock=None, progress=None):
         return _bridge.play_url(t, TMP)
     p = cached_full(t)
     if p: return Path(p).as_uri()
-    if not yt_dlp: raise RuntimeError("yt-dlp не установлен — источник YouTube недоступен")
+    if not yt_dlp: raise RuntimeError("yt-dlp не установлен, источник YouTube недоступен")
     path = fetch_audio(t, TMP, tok, box, lock, progress)
     URL_CACHE[t["id"]] = (path, time.time())
     return Path(path).as_uri()

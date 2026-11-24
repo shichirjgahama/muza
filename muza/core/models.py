@@ -41,7 +41,7 @@ class Track:
         return asdict(self)
 
     def __str__(self) -> str:
-        return f"[{self.provider}] {self.artist} — {self.title} ({self.duration_str})"
+        return f"[{self.provider}] {self.artist}, {self.title} ({self.duration_str})"
 
 
 @dataclass

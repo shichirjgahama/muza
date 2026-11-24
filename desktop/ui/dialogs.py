@@ -74,7 +74,7 @@ class SettingsDialog(QDialog):
         check("Использовать VLC как основной движок (после перезапуска)", "use_vlc", True).setEnabled(bool(vlc))
         pl = main.player
         st = QLabel("Сейчас играет: " + ("VLC" if pl.has_vlc else "Qt Multimedia (запасной)")
-                    + ("" if pl.has_vlc or not pl.vlc_error else f" — VLC недоступен: {pl.vlc_error}"))
+                    + ("" if pl.has_vlc or not pl.vlc_error else f", VLC недоступен: {pl.vlc_error}"))
         st.setWordWrap(True); st.setStyleSheet("color:#9aa0a6"); v.addWidget(st)
         section("ЗАГРУЗКИ")
         check("Автоматически скачивать понравившиеся треки", "autodl")
@@ -110,7 +110,7 @@ class ImportDialog(QDialog):
     def __init__(self, main):
         super().__init__(main); self.main = main; self.setWindowTitle("Импорт плейлиста"); self.resize(560, 540); self._name = "Импорт"
         v = QVBoxLayout(self); h = QLabel("Импорт плейлиста"); h.setObjectName("h1"); v.addWidget(h)
-        m = QLabel("Вставьте список: по одному треку в строке, «Артист — Название». Нумерация и ссылки игнорируются.")
+        m = QLabel("Вставьте список: по одному треку в строке, «Артист, Название». Нумерация и ссылки игнорируются.")
         m.setWordWrap(True); v.addWidget(m)
         self.name = QLineEdit(); self.name.setPlaceholderText("Название плейлиста"); v.addWidget(self.name)
         self.text = QPlainTextEdit(); v.addWidget(self.text, 1)
@@ -137,7 +137,7 @@ class ImportDialog(QDialog):
     def on_prog(self, a): self.st.setText(f"Ищу треки: {a[0]} из {a[1]}")
     def done(self, r):
         self.btn.setEnabled(True)
-        if r is None: self.st.setText("Ошибка сети — попробуйте ещё раз"); return
+        if r is None: self.st.setText("Ошибка сети, попробуйте ещё раз"); return
         found, missed = r; pls = self.main.prof.d["playlists"]; n, k = self._name, 2
         while n in pls: n = f"{self._name} ({k})"; k += 1
         pls[n] = found; self.main.prof.save(); self.main.plpage.cur = n; self.main.refresh_bars()
@@ -152,7 +152,7 @@ class Onboarding(QDialog):
         self.sel = {}; self.gen = 0
         v = QVBoxLayout(self)
         h = QLabel("Выберите любимых артистов"); h.setObjectName("h1"); v.addWidget(h)
-        v.addWidget(QLabel("Минимум 3 — так Моя волна поймёт ваш вкус"))
+        v.addWidget(QLabel("Минимум 3, так Моя волна поймёт ваш вкус"))
         self.q = QLineEdit(); self.q.setPlaceholderText("Поиск артиста..."); v.addWidget(self.q)
         self.timer = QTimer(self, singleShot=True, interval=450)
         self.q.textChanged.connect(lambda: self.timer.start()); self.timer.timeout.connect(self.load)

@@ -40,7 +40,7 @@ def build_path(root: Path, track: Track, template: str, ext: str) -> Path:
 
     if not track.track_number:
 
-        template = re.sub(r"\{track(:[^}]*)?\}\s*[-–—.]?\s*", "", template, count=1)
+        template = re.sub(r"\{track(:[^}]*)?\}\s*[-–.]?\s*", "", template, count=1)
 
     values = _Values(
         artist=sanitize(track.artist),

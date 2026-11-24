@@ -278,7 +278,7 @@ class DropBar(QWidget):
         self.lay = QHBoxLayout(self); self.lay.setContentsMargins(0, 0, 0, 0); self.lay.setSpacing(8); self.refresh()
     def refresh(self):
         clear_layout(self.lay); names = list(self.main.prof.d["playlists"])
-        hint = QLabel("Перетащите трек на плейлист:" if names else "Создайте плейлист — и сможете перетаскивать в него треки")
+        hint = QLabel("Перетащите трек на плейлист:" if names else "Создайте плейлист, и сможете перетаскивать в него треки")
         hint.setStyleSheet("color:#9aa0a6;font-size:12px"); self.lay.addWidget(hint)
         for n in names[:8]: self.lay.addWidget(DropChip(n, self.main))
         self.lay.addStretch()

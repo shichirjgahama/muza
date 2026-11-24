@@ -20,7 +20,7 @@ async function api(path, options) {
       const body = await response.json();
       if (body && body.detail) detail = body.detail;
     } catch (_) {
-      /* тело не JSON — оставляем статус */
+      /* тело не JSON, оставляем статус */
     }
     throw new Error(detail);
   }
@@ -59,7 +59,7 @@ async function loadProviders() {
   }
 
   $("token").placeholder = data.has_token
-    ? "VK_TOKEN задан — можно заменить"
+    ? "VK_TOKEN задан, можно заменить"
     : "VK_TOKEN (только на эту сессию)";
 }
 
@@ -101,7 +101,7 @@ function describeSource() {
   const tail = left > 0
     ? `Осталось ${left}. «Показать ещё» или «Развернуть все».`
     : "Отметьте треки и нажмите «Скачать выбранные».";
-  return `${kind}: ${linkSource.title || "—"} · ${shown} ${tail}`;
+  return `${kind}: ${linkSource.title || "-"} · ${shown} ${tail}`;
 }
 
 function applyResolved(data, source) {
@@ -303,7 +303,7 @@ function renderResults() {
     const statusCell = document.createElement("td");
     const status = document.createElement("span");
     status.className = "st pending";
-    status.textContent = "—";
+    status.textContent = "-";
     statusCell.append(status);
     statusCells.set(track.key, status);
 
@@ -424,7 +424,7 @@ async function doProbe() {
     for (const result of data.results) {
       const row = document.createElement("div");
       row.className = "probe-row " + (result.ok ? "ok" : "bad");
-      row.textContent = `${result.method} — ${result.detail}`;
+      row.textContent = `${result.method}, ${result.detail}`;
       box.append(row);
     }
   } catch (error) {
