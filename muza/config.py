@@ -47,3 +47,15 @@ class Settings:
     jamendo_client_id: str = field(
         default_factory=lambda: os.getenv("JAMENDO_CLIENT_ID", "")
     )
+
+    vk_token: str = field(default_factory=lambda: os.getenv("VK_TOKEN", ""))
+    vk_user_agent: str = field(
+        default_factory=lambda: os.getenv(
+            "VK_USER_AGENT",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        )
+    )
+    vk_api_version: str = field(
+        default_factory=lambda: os.getenv("VK_API_VERSION", "5.131")
+    )

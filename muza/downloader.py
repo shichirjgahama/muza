@@ -8,6 +8,7 @@ from typing import Callable
 
 import requests
 
+from .audio import hls
 from .audio.paths import build_path
 from .audio.tags import TagWriteError, write_tags
 from .config import Settings
@@ -120,6 +121,9 @@ class Downloader:
         if not track.stream_url:
             raise PermanentError("провайдер не вернул ссылку на поток")
 
+        if hls.is_hls(track.stream_url):
+            return self._attempt_hls(track, root, force)
+
         try:
             response = self.session.get(
                 track.stream_url, stream=True, timeout=(10, self.settings.timeout)
@@ -166,6 +170,40 @@ class Downloader:
         except TagWriteError:
 
             pass
+
+        self.history.mark(track, "done", path)
+        return DownloadResult(track, "saved", path)
+
+    def _attempt_hls(self, track: Track, root: Path, force: bool) -> DownloadResult:
+
+        playlist = hls.load(track.stream_url, self.session, self.settings.timeout)
+        ext = playlist.extension
+        path = build_path(root, track, self.settings.template, ext)
+
+        if path.exists() and not force:
+            self.history.mark(track, "done", path)
+            return DownloadResult(track, "exists", path)
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(f"{path.name}.part")
+        try:
+            hls.download(playlist, temp, self.session, self.settings.timeout)
+        except Exception:
+            temp.unlink(missing_ok=True)
+            raise
+
+        if temp.stat().st_size == 0:
+            temp.unlink(missing_ok=True)
+            raise RuntimeError("HLS: не удалось получить ни одного сегмента")
+
+        temp.replace(path)
+
+        if path.suffix.lower() in {".mp3", ".flac", ".m4a", ".ogg", ".opus"}:
+            cover = self._fetch_cover(track.cover_url)
+            try:
+                write_tags(path, track, cover)
+            except TagWriteError:
+                pass
 
         self.history.mark(track, "done", path)
         return DownloadResult(track, "saved", path)
