@@ -9,10 +9,8 @@ from .config import Settings
 CHECKS: list[tuple[str, dict]] = [
     ("users.get", {}),
     ("account.getProfileInfo", {}),
-    ("audio.getCount", {}),
     ("audio.get", {"count": 3}),
     ("audio.search", {"q": "radiohead", "count": 3}),
-    ("audio.getPopular", {"count": 3}),
     ("audio.searchPlaylists", {"q": "jazz", "count": 3}),
     ("catalog.getAudio", {}),
 ]

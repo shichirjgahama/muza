@@ -280,7 +280,12 @@ async function saveToken() {
     });
     $("token").value = "";
     await loadProviders();
-    $("jobStatus").textContent = data.has_token ? "токен применён" : "токен очищен";
+    if (data.has_token) {
+      const owner = data.user_id ? `id ${data.user_id}, ` : "";
+      $("jobStatus").textContent = `токен применён (${owner}${data.lifetime})`;
+    } else {
+      $("jobStatus").textContent = "токен очищен";
+    }
   } catch (error) {
     $("jobStatus").textContent = error.message;
   }

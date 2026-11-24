@@ -10,6 +10,8 @@ except ImportError:
     def load_dotenv(*_args, **_kwargs) -> bool:
         return False
 
+from .vk_token import parse_safe
+
 load_dotenv()
 
 APP_DIR = Path(os.getenv("MUZA_HOME") or Path.home() / ".muza")
@@ -48,7 +50,9 @@ class Settings:
         default_factory=lambda: os.getenv("JAMENDO_CLIENT_ID", "")
     )
 
-    vk_token: str = field(default_factory=lambda: os.getenv("VK_TOKEN", ""))
+    vk_token: str = field(
+        default_factory=lambda: parse_safe(os.getenv("VK_TOKEN")).value
+    )
     vk_user_agent: str = field(
         default_factory=lambda: os.getenv(
             "VK_USER_AGENT",

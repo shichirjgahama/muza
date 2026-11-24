@@ -18,6 +18,7 @@ from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
 from ..probe import run_checks
 from ..storage.db import History
+from ..vk_token import VkTokenError, parse as parse_vk_token
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -263,8 +264,16 @@ def create_app() -> FastAPI:
 
     @app.post("/api/token")
     def set_token(request: TokenRequest) -> dict:
-        token = request.token.strip()
-        state.token_override = token or None
-        return {"has_token": bool(token)}
+        try:
+            token = parse_vk_token(request.token)
+        except VkTokenError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        state.token_override = token.value or None
+        return {
+            "has_token": bool(token.value),
+            "user_id": token.user_id,
+            "lifetime": token.lifetime,
+        }
 
     return app

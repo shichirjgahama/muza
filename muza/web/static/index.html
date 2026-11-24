@@ -18,7 +18,7 @@
       <div id="providers" class="chips"></div>
 
       <div class="row">
-        <input id="token" type="password" class="grow" placeholder="VK_TOKEN (только на эту сессию)" autocomplete="off">
+        <input id="token" type="password" class="grow" placeholder="VK_TOKEN или адрес из строки браузера" autocomplete="off">
         <button id="saveToken" class="ghost">Применить</button>
         <button id="probe" class="ghost">Проверить методы VK</button>
       </div>
@@ -26,14 +26,15 @@
       <details class="hint">
         <summary>Где взять VK_TOKEN</summary>
         <ol>
-          <li>Войдите на <code>vk.com</code>, откройте «Музыку» и запустите трек.</li>
-          <li><code>F12</code> → вкладка <b>Network</b> → фильтр <code>api.vk.com</code>.</li>
-          <li>Любой запрос → <b>Payload</b> (если пусто — <b>Query String Parameters</b>).</li>
-          <li>Скопируйте значение <code>access_token</code> — строка вида <code>vk1.a....</code>.</li>
+          <li>Откройте <code>vkhost.github.io</code> → «vk.com» → войдите в аккаунт.</li>
+          <li>После входа страница перекинет на <code>oauth.vk.ru/blank.html#access_token=…</code>.</li>
+          <li>Скопируйте адрес целиком и вставьте в поле выше — токен вырежется сам.</li>
         </ol>
         <p class="muted">
-          Токен — это доступ к аккаунту, не публикуйте его. Подробнее:
-          <code>docs/vk-research.md</code>, раздел 5.
+          Второй способ, без посредников: DevTools → <b>Network</b> → фильтр
+          <code>api.vk.com</code> → <b>Payload</b> → <code>access_token</code>.
+          Токен — это доступ к аккаунту, не публикуйте его.
+          Подробнее: <code>docs/vk-research.md</code>, раздел 5.
         </p>
       </details>
 

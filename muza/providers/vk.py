@@ -6,13 +6,43 @@ from ..core.models import Track
 from ..core.provider import Provider, ProviderError, register
 
 API_URL = "https://api.vk.com/method/"
-AUDIO_METHODS = (
-    "audio.search",
-    "audio.get",
-    "audio.getById",
-    "audio.getPopular",
-    "catalog.getAudio",
-)
+
+
+MAX_LIMIT = 300
+
+
+def _cover_url(album: dict) -> str | None:
+
+    thumb = album.get("thumb")
+    if not isinstance(thumb, dict):
+        return None
+
+    best: tuple[int, str] | None = None
+    for key, value in thumb.items():
+        if not (key.startswith("photo_") and isinstance(value, str) and value):
+            continue
+        try:
+            size = int(key.split("_", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        if best is None or size > best[0]:
+            best = (size, value)
+    return best[1] if best else None
+
+
+def _artists(item: dict) -> list[str]:
+
+    names = [
+        entry.get("name", "").strip()
+        for entry in item.get("main_artists") or []
+        if isinstance(entry, dict)
+    ]
+    names = [name for name in names if name]
+    if names:
+        return names
+
+    artist = (item.get("artist") or "").strip()
+    return [artist] if artist else []
 
 
 @register
@@ -57,10 +87,19 @@ class VKProvider(Provider):
 
     def search(self, query: str, limit: int = 10) -> list[Track]:
         response = self._call(
-            "audio.search", q=query, count=limit, sort=0, autocomplete=1
+            "audio.search",
+            q=query,
+            count=max(1, min(limit, MAX_LIMIT)),
+            sort=0,
+            autocomplete=1,
         )
-        items = response.get("items", []) if isinstance(response, dict) else response or []
-        tracks = [self._to_track(item) for item in items]
+        if isinstance(response, dict):
+            items = response.get("items") or []
+        else:
+            items = response or []
+
+        tracks = [self._to_track(item) for item in items if isinstance(item, dict)]
+
         return [track for track in tracks if track.stream_url]
 
     def _to_track(self, item: dict) -> Track:
@@ -72,9 +111,10 @@ class VKProvider(Provider):
             provider=self.name,
             provider_id=f"{owner_id}_{audio_id}",
             title=item.get("title") or "Без названия",
-            artists=[item["artist"]] if item.get("artist") else [],
+            artists=_artists(item),
             album=album.get("title") or None,
             duration=item.get("duration"),
+            cover_url=_cover_url(album),
             stream_url=item.get("url"),
             page_url=f"https://vk.com/audio{owner_id}_{audio_id}",
             ext="mp3",
