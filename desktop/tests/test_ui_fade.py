@@ -3,11 +3,13 @@ from __future__ import annotations
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 try:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QApplication, QPushButton
 except ImportError:
-    QApplication = None
+    QApplication = QPushButton = QDesktopServices = None
 
 
 @unittest.skipIf(QApplication is None, "нет PySide6")
@@ -35,6 +37,20 @@ class FadeRegressionTests(unittest.TestCase):
         self.window.switch(1)
         self.window._fade(0.0, 0.5, 1)
         self.assertIsNotNone(self.window._fa)
+
+    def test_downloads_tab_has_folder_button(self):
+        self.window.nav(6)
+        buttons = [
+            button
+            for button in self.window.dlpage.findChildren(QPushButton)
+            if button.text() == "Открыть папку"
+        ]
+        self.assertEqual(len(buttons), 1)
+
+        with patch.object(QDesktopServices, "openUrl", return_value=True) as open_url:
+            self.window.open_downloads_folder()
+        self.assertTrue(open_url.called)
+        self.assertTrue(open_url.call_args.args[0].toLocalFile().endswith("downloads"))
 
 
 if __name__ == "__main__":

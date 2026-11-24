@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import zlib
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -46,12 +47,10 @@ def _register(track: Track) -> dict:
     return {
         "id": ident,
         "title": track.title,
-        "artist": {"name": artist, "id": 0},
-        "album": {
-            "title": track.album or "",
-            "cover_medium": track.cover_url or "",
-            "cover_small": track.cover_url or "",
-        },
+        "artist": artist,
+
+        "artist_id": zlib.crc32(artist.encode("utf-8")) % 1_000_000,
+        "cover": track.cover_url or "",
         "duration": track.duration or 0,
     }
 
@@ -97,7 +96,7 @@ def _search(query: str, limit: int, providers: list[str] | None = None) -> dict:
 
     unique: dict[str, dict] = {}
     for item in found:
-        unique.setdefault((item["title"], item["artist"]["name"]), item)
+        unique.setdefault((item["title"], item["artist"]), item)
     items = list(unique.values())
     return {"data": items, "total": len(items)}
 

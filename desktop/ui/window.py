@@ -129,7 +129,11 @@ class Main(QMainWindow):
         self.taste = TastePage(self); self.stack.addWidget(self.taste)
         self.plpage = PlaylistsPage(self); self.stack.addWidget(self.plpage)
         self.stats = StatsPage(self); self.stack.addWidget(self.stats)
-        self.dlpage = QWidget(); dv = QVBoxLayout(self.dlpage); dv.addWidget(page_header("Скачанное", "Играют без интернета"))
+        self.dlpage = QWidget(); dv = QVBoxLayout(self.dlpage)
+        dh = QHBoxLayout(); dv.addLayout(dh)
+        dh.addWidget(page_header("Скачанное", "Играют без интернета")); dh.addStretch()
+        folder = QPushButton("Открыть папку"); folder.clicked.connect(self.open_downloads_folder)
+        dh.addWidget(folder)
         self.bar_d = DropBar(self); dv.addWidget(self.bar_d)
         self.dlist = TrackList(self); self.dlist.mode = "downloads"; self.dlist.play.connect(self.play_list)
         dv.addWidget(self.dlist.wrap("download", "Пока ничего не скачано",
@@ -497,6 +501,12 @@ class Main(QMainWindow):
                 if self.stack.currentIndex() == 6: self.nav(6)
             else: self.note("Не удалось скачать трек")
         bg(work, done)
+    def open_downloads_folder(self):
+
+        DL.mkdir(parents=True, exist_ok=True)
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(DL))):
+            self.note("Не удалось открыть папку: " + str(DL))
+
     def remove_download(self, t):
         x = self.dl_of(t)
         if x:

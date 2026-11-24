@@ -30,15 +30,16 @@ class BridgeTests(unittest.TestCase):
     def test_track_becomes_player_dict(self):
         item = bridge._register(_track())
         self.assertEqual(item["title"], "ON MY OWN")
-        self.assertEqual(item["artist"]["name"], "[vk] void, BABY BOI")
-        self.assertEqual(item["album"]["cover_medium"], "https://sun.example/600.jpg")
+        self.assertEqual(item["artist"], "[vk] void, BABY BOI")
+        self.assertEqual(item["cover"], "https://sun.example/600.jpg")
         self.assertEqual(item["duration"], 144)
+        self.assertIsInstance(item["artist_id"], int)
         self.assertTrue(item["id"].startswith("mz"))
         self.assertTrue(bridge.has(item))
 
     def test_deezer_track_has_no_source_prefix(self):
         item = bridge._register(_track("deezer"))
-        self.assertEqual(item["artist"]["name"], "void, BABY BOI")
+        self.assertEqual(item["artist"], "void, BABY BOI")
 
     def test_same_track_keeps_same_id(self):
         first = bridge._register(_track())
@@ -112,7 +113,7 @@ class BridgeTests(unittest.TestCase):
             result = bridge.api("/search", q="test", providers="vk")
 
         self.assertEqual(result["total"], 1)
-        self.assertIn("[vk]", result["data"][0]["artist"]["name"])
+        self.assertIn("[vk]", result["data"][0]["artist"])
 
     def test_sources_are_exposed_for_checkboxes(self):
         result = bridge.sources()
