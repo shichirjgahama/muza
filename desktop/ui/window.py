@@ -496,7 +496,7 @@ class Main(QMainWindow):
         def done(path):
             self.dl_busy.discard(t["id"])
             if path and Path(path).exists():
-                self.prof.d["downloads"].append({**t, "file": path}); self.prof.save()
+                self.prof.d["downloads"].append({**t, "file": str(path)}); self.prof.save()
                 self.note("Скачано: " + t["title"])
                 if self.stack.currentIndex() == 6: self.nav(6)
             else: self.note("Не удалось скачать трек")

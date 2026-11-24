@@ -28,7 +28,7 @@ class Profile:
         except Exception: return None
     def save(self):
         tmp = PROFILE.with_name("profile.tmp")
-        tmp.write_text(json.dumps(self.d, ensure_ascii=False), "utf-8")
+        tmp.write_text(json.dumps(self.d, ensure_ascii=False, default=str), "utf-8")
         try:
             if PROFILE.exists() and (not BAK.exists() or time.time() - BAK.stat().st_mtime > 3600):
                 shutil.copy2(PROFILE, BAK)

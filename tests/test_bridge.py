@@ -119,7 +119,8 @@ class BridgeTests(unittest.TestCase):
         result = bridge.sources()
         names = {item["name"] for item in result}
         self.assertIn("vk", names)
-        self.assertIn("youtube", names)
+        self.assertNotIn("youtube", names)
+        self.assertNotIn("jamendo", names)
 
     def test_vk_my_endpoint(self):
         class Fake:

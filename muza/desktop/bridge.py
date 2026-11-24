@@ -107,11 +107,13 @@ def sources() -> list[dict]:
     result = []
     for name, cls in sorted(available_providers().items()):
         ok, reason = cls.is_available(settings)
+        if not ok:
+            continue
         result.append(
             {
                 "name": name,
                 "title": cls.title,
-                "available": ok,
+                "available": True,
                 "reason": reason,
             }
         )
