@@ -4,7 +4,7 @@ import threading
 import zlib
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
@@ -284,7 +284,11 @@ def has(track_dict: dict) -> bool:
     return track_dict.get("id") in TRACKS
 
 
-def download_track(track_dict: dict, out_dir: Path) -> Path:
+def download_track(
+    track_dict: dict,
+    out_dir: Path,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> Path:
 
     track = TRACKS.get(track_dict.get("id"))
     if track is None or not track.stream_url:
@@ -297,7 +301,14 @@ def download_track(track_dict: dict, out_dir: Path) -> Path:
     )
     history = History(settings.db_path)
     try:
-        result = Downloader(settings, history).download([track], out_dir=out_dir)[0]
+        progress = None
+        if on_progress is not None:
+            def progress(found_track, done, total) -> None:
+                on_progress(done, total)
+
+        result = Downloader(settings, history).download(
+            [track], out_dir=out_dir, on_progress=progress
+        )[0]
         if not result.ok or result.path is None:
             raise RuntimeError(result.error or "не удалось скачать трек")
 

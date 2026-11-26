@@ -65,6 +65,7 @@ class Downloader:
         force: bool = False,
         on_start: Callable[[Track], None] | None = None,
         on_done: Callable[[DownloadResult], None] | None = None,
+        on_progress: Callable[[Track, int, int], None] | None = None,
     ) -> list[DownloadResult]:
         root = Path(out_dir) if out_dir else self.settings.music_dir
         results: list[DownloadResult] = []
@@ -89,7 +90,9 @@ class Downloader:
             for track in pending:
                 if on_start:
                     on_start(track)
-                futures[pool.submit(self._with_retries, track, root, force)] = track
+                futures[
+                    pool.submit(self._with_retries, track, root, force, on_progress)
+                ] = track
 
             for future in as_completed(futures):
                 result = future.result()
@@ -99,13 +102,19 @@ class Downloader:
 
         return results
 
-    def _with_retries(self, track: Track, root: Path, force: bool) -> DownloadResult:
+    def _with_retries(
+        self,
+        track: Track,
+        root: Path,
+        force: bool,
+        on_progress: Callable[[Track, int, int], None] | None = None,
+    ) -> DownloadResult:
         attempts = max(1, self.settings.retries)
         last_error = "неизвестная ошибка"
 
         for attempt in range(1, attempts + 1):
             try:
-                return self._attempt(track, root, force)
+                return self._attempt(track, root, force, on_progress)
             except PermanentError as exc:
                 last_error = str(exc)
                 break
@@ -117,7 +126,13 @@ class Downloader:
         self.history.mark(track, "failed", error=last_error)
         return DownloadResult(track, "failed", error=last_error)
 
-    def _attempt(self, track: Track, root: Path, force: bool) -> DownloadResult:
+    def _attempt(
+        self,
+        track: Track,
+        root: Path,
+        force: bool,
+        on_progress: Callable[[Track, int, int], None] | None = None,
+    ) -> DownloadResult:
         if not track.stream_url:
             raise PermanentError("провайдер не вернул ссылку на поток")
 
@@ -141,6 +156,11 @@ class Downloader:
 
             ext = _ext_from_headers(response.headers, track.ext)
             path = build_path(root, track, self.settings.template, ext)
+            try:
+                total = int(response.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            downloaded = 0
 
             if path.exists() and not force:
                 self.history.mark(track, "done", path)
@@ -154,6 +174,9 @@ class Downloader:
                     for chunk in response.iter_content(CHUNK_SIZE):
                         if chunk:
                             handle.write(chunk)
+                            downloaded += len(chunk)
+                            if on_progress is not None and total:
+                                on_progress(track, min(downloaded, total), total)
             except requests.RequestException as exc:
                 temp.unlink(missing_ok=True)
                 raise RuntimeError(f"обрыв загрузки: {exc}") from exc

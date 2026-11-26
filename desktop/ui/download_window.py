@@ -17,7 +17,9 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMessageBox,
+    QProgressBar,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QStackedWidget,
     QTableWidget,
@@ -33,6 +35,105 @@ from muza.storage.db import History
 from .theme import ACCENT, STYLESHEET, icon
 
 
+def _fmt_duration(seconds: int | float | None) -> str:
+
+    try:
+        total = max(0, int(seconds or 0))
+    except (TypeError, ValueError):
+        return "-"
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes}:{secs:02d}"
+
+
+def _fmt_size(value: int | float) -> str:
+    value = max(0, float(value))
+    if value >= 1024 * 1024:
+        return f"{value / (1024 * 1024):.1f} МБ"
+    if value >= 1024:
+        return f"{value / 1024:.0f} КБ"
+    return f"{value:.0f} Б"
+
+
+def _fmt_speed(value: float) -> str:
+    if value <= 0:
+        return "-"
+    if value >= 1024 * 1024:
+        return f"{value / (1024 * 1024):.1f} МБ/с"
+    return f"{value / 1024:.0f} КБ/с"
+
+
+def _fmt_eta(seconds: float | None) -> str:
+    if seconds is None or seconds <= 0:
+        return "-"
+    return _fmt_duration(int(seconds))
+
+
+class DownloadCard(QFrame):
+
+    def __init__(self, data: dict) -> None:
+        super().__init__()
+        self.setObjectName("downloadCard")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(8)
+
+        title = QLabel(data.get("title") or "Без названия")
+        title.setObjectName("cardTitle")
+        layout.addWidget(title)
+
+        meta = QLabel(data.get("meta") or "")
+        meta.setObjectName("cardMeta")
+        layout.addWidget(meta)
+
+        status = data.get("status", "queued")
+        if status == "done":
+            state = QLabel("Завершено")
+            state.setObjectName("cardStatusDone")
+            layout.addWidget(state)
+        elif status == "failed":
+            state = QLabel("Ошибка")
+            state.setObjectName("cardStatusFailed")
+            layout.addWidget(state)
+            detail = QLabel(data.get("error") or "Не удалось скачать файл")
+            detail.setObjectName("cardMeta")
+            layout.addWidget(detail)
+        else:
+            row = QHBoxLayout()
+            amount = QLabel(
+                f"{_fmt_size(data.get('done', 0))} / {_fmt_size(data.get('total', 0))}"
+            )
+            amount.setObjectName("cardMeta")
+            percent = QLabel(f"{data.get('percent', 0)}%")
+            percent.setObjectName("cardValue")
+            row.addWidget(amount)
+            row.addStretch()
+            row.addWidget(percent)
+            layout.addLayout(row)
+
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            bar.setValue(int(data.get("percent", 0)))
+            bar.setTextVisible(False)
+            bar.setFixedHeight(6)
+            layout.addWidget(bar)
+
+            footer = QLabel(
+                f"Скорость {_fmt_speed(data.get('speed', 0))} · "
+                f"осталось {_fmt_eta(data.get('eta'))}"
+            )
+            footer.setObjectName("cardMeta")
+            layout.addWidget(footer)
+
+        if data.get("path"):
+            path = QLabel(data["path"])
+            path.setObjectName("cardMeta")
+            path.setWordWrap(True)
+            layout.addWidget(path)
+
+
 class NavButton(QPushButton):
 
     def __init__(self, text: str, icon_name: str) -> None:
@@ -46,6 +147,7 @@ class NavButton(QPushButton):
 class DownloadWorker(QThread):
 
     progress = Signal(str)
+    progress_bytes = Signal(str, int, int)
     done_one = Signal(str, str)
     failed_one = Signal(str, str)
 
@@ -56,10 +158,15 @@ class DownloadWorker(QThread):
 
     def run(self) -> None:
         for item in self.items:
+            ident = item.get("id", "")
             label = f"{item.get('artist', '')} - {item.get('title', '')}"
             self.progress.emit(label)
+
+            def on_bytes(done: int, total: int, track_id: str = ident) -> None:
+                self.progress_bytes.emit(track_id, done, total)
+
             try:
-                path = bridge.download_track(item, self.out_dir)
+                path = bridge.download_track(item, self.out_dir, on_progress=on_bytes)
             except Exception as exc:
                 self.failed_one.emit(item.get("id", ""), str(exc))
             else:
@@ -99,6 +206,9 @@ class DownloadWindow(QMainWindow):
         self.total = 0
         self.next_offset = 0
         self.worker: DownloadWorker | None = None
+        self.active_downloads: dict[str, dict] = {}
+        self.history_rows: list[dict] = []
+        self.download_filter = "all"
 
         root = QWidget()
         self.setCentralWidget(root)
@@ -111,6 +221,7 @@ class DownloadWindow(QMainWindow):
         body.addWidget(self._sidebar())
         body.addLayout(self._main_area(), 1)
         outer.addLayout(body, 1)
+        self.load_history()
 
     def _sidebar(self) -> QFrame:
         sidebar = QFrame()
@@ -297,7 +408,30 @@ class DownloadWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(30, 26, 30, 24)
         layout.setSpacing(10)
-        _title_block(layout, "Загрузки", "Файлы, сохранённые на этом компьютере")
+        _title_block(
+            layout,
+            "Загрузки",
+            "Управление текущими и завершёнными задачами",
+        )
+
+        filters = QHBoxLayout()
+        self.filter_chips: dict[str, QPushButton] = {}
+        for key, label in (
+            ("all", "Все"),
+            ("active", "Активные"),
+            ("done", "Завершённые"),
+            ("failed", "Ошибки"),
+        ):
+            chip = QPushButton(label)
+            chip.setObjectName("filterChip")
+            chip.clicked.connect(
+                lambda _, value=key: self._set_download_filter(value)
+            )
+            filters.addWidget(chip)
+            self.filter_chips[key] = chip
+        self.filter_chips["all"].setProperty("active", True)
+        filters.addStretch()
+        layout.addLayout(filters)
 
         actions = QHBoxLayout()
         refresh = QPushButton("Обновить")
@@ -313,17 +447,18 @@ class DownloadWindow(QMainWindow):
         actions.addStretch()
         layout.addLayout(actions)
 
+        self.download_area = QScrollArea()
+        self.download_area.setWidgetResizable(True)
+        holder = QWidget()
+        self.download_layout = QVBoxLayout(holder)
+        self.download_layout.setContentsMargins(0, 0, 4, 0)
+        self.download_layout.setSpacing(12)
+        self.download_layout.addStretch()
+        self.download_area.setWidget(holder)
+        layout.addWidget(self.download_area, 1)
+
         self.history_table = QTableWidget(0, 5)
-        self.history_table.setObjectName("resultTable")
-        self.history_table.setHorizontalHeaderLabels(
-            ["Статус", "Источник", "Исполнитель", "Название", "Файл"]
-        )
-        self.history_table.setColumnWidth(0, 110)
-        self.history_table.setColumnWidth(1, 110)
-        self.history_table.setColumnWidth(2, 210)
-        self.history_table.setColumnWidth(3, 240)
-        _styled_table(self.history_table)
-        layout.addWidget(self.history_table, 1)
+        self.history_table.hide()
         return page
 
     def _settings_page(self) -> QWidget:
@@ -447,7 +582,9 @@ class DownloadWindow(QMainWindow):
             self.table.setItem(row, 1, QTableWidgetItem(provider.strip()))
             self.table.setItem(row, 2, QTableWidgetItem(artist.strip()))
             self.table.setItem(row, 3, QTableWidgetItem(item.get("title", "")))
-            self.table.setItem(row, 4, QTableWidgetItem(str(item.get("duration", ""))))
+            self.table.setItem(
+                row, 4, QTableWidgetItem(_fmt_duration(item.get("duration")))
+            )
             added += 1
 
         has_rows = self.table.rowCount() > 0
@@ -473,17 +610,127 @@ class DownloadWindow(QMainWindow):
             return
         out_dir = Path(self.dir_field.text()).expanduser()
         out_dir.mkdir(parents=True, exist_ok=True)
+        for item in items:
+            ident = item.get("id", "")
+            raw_artist = item.get("artist", "")
+            if raw_artist.startswith("[") and "] " in raw_artist:
+                provider, _, artist = raw_artist[1:].partition("] ")
+            else:
+                provider, artist = "", raw_artist
+            self.active_downloads[ident] = {
+                "id": ident,
+                "title": item.get("title", ""),
+                "meta": " · ".join(part for part in (provider, artist) if part),
+                "status": "queued",
+                "done": 0,
+                "total": 0,
+                "percent": 0,
+                "speed": 0,
+                "eta": None,
+                "path": "",
+                "error": "",
+            }
+        self._render_downloads()
+
         self.worker = DownloadWorker(items, out_dir)
         self.worker.progress.connect(self.search_status.setText)
+        self.worker.progress_bytes.connect(self.on_progress_bytes)
         self.worker.done_one.connect(self.on_downloaded)
-        self.worker.failed_one.connect(
-            lambda ident, error: self.search_status.setText(f"Ошибка: {error}")
-        )
+        self.worker.failed_one.connect(self.on_failed)
         self.worker.start()
 
-    def on_downloaded(self, _ident: str, path: str) -> None:
+    def on_progress_bytes(self, ident: str, done: int, total: int) -> None:
+        import time
+
+        state = self.active_downloads.get(ident)
+        if state is None:
+            return
+        now = time.monotonic()
+        previous = state.get("_stamp")
+        speed = float(state.get("speed") or 0)
+        if previous is not None and now > previous and done >= int(state.get("done") or 0):
+            instant = (done - int(state.get("done") or 0)) / (now - previous)
+            speed = instant if speed <= 0 else speed * 0.7 + instant * 0.3
+        state.update(
+            {
+                "status": "running",
+                "done": done,
+                "total": total,
+                "percent": int(done * 100 / total) if total else 0,
+                "speed": speed,
+                "eta": (total - done) / speed if speed > 0 and total else None,
+                "_stamp": now,
+            }
+        )
+        self._render_downloads()
+
+    def on_downloaded(self, ident: str, path: str) -> None:
+        state = self.active_downloads.get(ident)
+        if state is not None:
+            state.update(
+                {
+                    "status": "done",
+                    "done": state.get("total") or 0,
+                    "percent": 100,
+                    "speed": 0,
+                    "eta": None,
+                    "path": path,
+                }
+            )
         self.load_history()
         self.search_status.setText(f"Скачано: {path}")
+
+    def on_failed(self, ident: str, error: str) -> None:
+        state = self.active_downloads.get(ident)
+        if state is not None:
+            state.update({"status": "failed", "error": error, "speed": 0, "eta": None})
+        self.search_status.setText(f"Ошибка: {error}")
+        self._render_downloads()
+
+    def _set_download_filter(self, value: str) -> None:
+        self.download_filter = value
+        for key, chip in self.filter_chips.items():
+            chip.setProperty("active", key == value)
+            chip.style().unpolish(chip)
+            chip.style().polish(chip)
+        self._render_downloads()
+
+    def _render_downloads(self) -> None:
+        while self.download_layout.count() > 1:
+            item = self.download_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        entries = list(self.active_downloads.values())
+        known = {entry["id"] for entry in entries}
+        entries.extend(row for row in self.history_rows if row["id"] not in known)
+
+        active_count = sum(
+            1 for entry in entries if entry.get("status") in {"queued", "running"}
+        )
+        done_count = sum(1 for entry in entries if entry.get("status") == "done")
+        failed_count = sum(1 for entry in entries if entry.get("status") == "failed")
+        counts = {
+            "all": len(entries),
+            "active": active_count,
+            "done": done_count,
+            "failed": failed_count,
+        }
+        for key, chip in self.filter_chips.items():
+            chip.setText(f"{chip.text().split(' · ')[0]} · {counts[key]}")
+
+        for entry in entries:
+            status = entry.get("status")
+            if self.download_filter == "active" and status not in {"queued", "running"}:
+                continue
+            if self.download_filter == "done" and status != "done":
+                continue
+            if self.download_filter == "failed" and status != "failed":
+                continue
+            self.download_layout.insertWidget(
+                self.download_layout.count() - 1, DownloadCard(entry)
+            )
 
     def load_history(self) -> None:
         history = History(self.desktop_db)
@@ -491,6 +738,21 @@ class DownloadWindow(QMainWindow):
             rows = history.recent(100)
         finally:
             history.close()
+
+        self.history_rows = []
+        for row in rows:
+            item = dict(row)
+            self.history_rows.append(
+                {
+                    "id": f"{item.get('provider')}:{item.get('provider_id')}",
+                    "title": item.get("title") or "Без названия",
+                    "meta": f"{item.get('provider') or '-'} · {item.get('artist') or '-'}",
+                    "status": "done" if item.get("status") == "done" else "failed",
+                    "path": item.get("path") or "",
+                    "error": item.get("error") or "",
+                }
+            )
+
         self.history_table.setRowCount(0)
         for row in rows:
             index = self.history_table.rowCount()
@@ -501,6 +763,7 @@ class DownloadWindow(QMainWindow):
                 self.history_table.setItem(
                     index, column, QTableWidgetItem(str(dict(row).get(key) or ""))
                 )
+        self._render_downloads()
 
     def open_folder(self) -> None:
         path = Path(self.dir_field.text()).expanduser()

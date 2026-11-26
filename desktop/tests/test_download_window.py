@@ -9,9 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QDesktopServices
-    from PySide6.QtWidgets import QApplication, QPushButton
+    from PySide6.QtWidgets import QApplication, QPushButton, QProgressBar
+
+    from ui.download_window import DownloadWindow, _fmt_duration
 except ImportError:
-    QApplication = QPushButton = QDesktopServices = Qt = None
+    QApplication = QPushButton = QDesktopServices = Qt = QProgressBar = None
+    DownloadWindow = _fmt_duration = None
 
 
 SOURCES = [
@@ -43,8 +46,6 @@ class DownloadWindowTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         with patch("muza.desktop.bridge.sources", return_value=SOURCES):
-            from ui.download_window import DownloadWindow
-
             cls.window = DownloadWindow()
 
     @classmethod
@@ -81,6 +82,31 @@ class DownloadWindowTests(unittest.TestCase):
             self.window.open_folder()
         self.assertTrue(open_url.called)
 
+    def test_duration_is_formatted(self):
+        self.assertEqual(_fmt_duration(239), "3:59")
+        self.assertEqual(_fmt_duration(3661), "1:01:01")
+        self.assertEqual(_fmt_duration(None), "0:00")
+
+    def test_progress_updates_download_card(self):
+        self.window.active_downloads["mz-progress"] = {
+            "id": "mz-progress",
+            "title": "Creep",
+            "meta": "yandex · Radiohead",
+            "status": "queued",
+            "done": 0,
+            "total": 100,
+            "percent": 0,
+            "speed": 0,
+            "eta": None,
+            "path": "",
+            "error": "",
+        }
+        self.window.on_progress_bytes("mz-progress", 68, 100)
+
+        bars = list(self.window.stack.widget(1).findChildren(QProgressBar))
+        self.assertTrue(bars)
+        self.assertEqual(bars[0].value(), 68)
+
     def test_sources_become_checkboxes(self):
         checks = self.window.source_checks
         self.assertEqual(list(checks), ["vk", "yandex"])
@@ -98,6 +124,7 @@ class DownloadWindowTests(unittest.TestCase):
         self.assertEqual(self.window.table.rowCount(), 2)
         self.assertEqual(self.window.table.item(0, 1).text(), "vk")
         self.assertEqual(self.window.table.item(0, 2).text(), "Radiohead")
+        self.assertEqual(self.window.table.item(0, 4).text(), "3:59")
         self.assertEqual(self.window.table.item(1, 1).text(), "")
         self.assertIn("2", self.window.search_status.text())
 

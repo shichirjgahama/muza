@@ -16,6 +16,7 @@ QWidget {{
     font-size: 13px;
 }}
 QMainWindow {{ background: #101012; }}
+QLabel {{ background: transparent; }}
 QFrame#sidebar {{
     background: #141416;
     border-right: 1px solid #26262B;
@@ -68,6 +69,30 @@ QLabel#fieldLabel {{
     font-size: 11px;
     font-weight: 700;
     color: #8A8A95;
+}}
+QLabel#cardTitle {{
+    font-size: 15px;
+    font-weight: 700;
+    color: #F0F0F3;
+}}
+QLabel#cardMeta {{
+    font-size: 12px;
+    color: #8A8A95;
+}}
+QLabel#cardValue {{
+    font-size: 12px;
+    font-weight: 700;
+    color: #9AA4FF;
+}}
+QLabel#cardStatusDone {{
+    font-size: 12px;
+    font-weight: 700;
+    color: #64C88A;
+}}
+QLabel#cardStatusFailed {{
+    font-size: 12px;
+    font-weight: 700;
+    color: #E06C75;
 }}
 QPushButton {{
     background: #1C1C20;
@@ -144,14 +169,17 @@ QTableWidget {{
     padding: 0px;
 }}
 QTableWidget::item {{
-    border-bottom: 1px solid #212126;
+    border: none;
+    border-bottom: 1px solid #232329;
     padding: 8px 10px;
 }}
+QTableWidget::item:hover {{ background: #1C1C21; }}
 QTableWidget::item:selected {{ background: #262B45; }}
 QHeaderView::section {{
     background: #141416;
     color: #75757F;
     border: none;
+    border-right: none;
     border-bottom: 1px solid #2A2A30;
     padding: 10px 10px;
     font-size: 11px;
@@ -179,6 +207,32 @@ QFrame#emptyState {{
     border: 1px dashed #33333B;
     border-radius: 14px;
 }}
+QFrame#downloadCard {{
+    background: #151517;
+    border: 1px solid #28282E;
+    border-radius: 12px;
+}}
+QProgressBar {{
+    background: #25252B;
+    border: none;
+    border-radius: 4px;
+    height: 6px;
+    text-align: center;
+}}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 4px; }}
+QLabel#filterChip, QPushButton#filterChip {{
+    background: #1A1A1E;
+    border: 1px solid #303038;
+    border-radius: 14px;
+    padding: 6px 12px;
+    color: #9A9AA5;
+}}
+QPushButton#filterChip[active="true"] {{
+    background: #20243D;
+    border-color: #5E6AD2;
+    color: #DDE1FF;
+}}
+QScrollArea {{ background: transparent; border: none; }}
 QScrollBar:vertical {{ background: transparent; width: 9px; }}
 QScrollBar::handle:vertical {{ background: #34343C; border-radius: 4px; }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
