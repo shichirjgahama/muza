@@ -82,6 +82,46 @@ class DownloadWindowTests(unittest.TestCase):
             self.window.open_folder()
         self.assertTrue(open_url.called)
 
+    def test_breadcrumb_shows_only_current_section(self):
+        self.window.switch_page(1, "Загрузки")
+        self.assertEqual(self.window.breadcrumb.text(), "Загрузки")
+        self.window.switch_page(0, "Поиск")
+
+    def test_collection_bar_shows_playlist_info(self):
+        with patch(
+            "muza.desktop.bridge.api",
+            return_value={
+                "data": FOUND,
+                "total": 367,
+                "collection": {
+                    "title": "SUMMER VIBE",
+                    "kind": "playlist",
+                    "provider": "yandex",
+                    "total": 367,
+                },
+            },
+        ):
+            self.window.query.setText("https://music.yandex.ru/playlists/x")
+            self.window.do_search()
+
+        self.assertFalse(self.window.collection_bar.isHidden())
+        self.assertEqual(self.window.collection_title.text(), "SUMMER VIBE")
+        self.assertEqual(
+            self.window.collection_meta.text(),
+            "Яндекс Музыка · Плейлист · 367 треков",
+        )
+
+    def test_download_button_tracks_selection(self):
+        with patch("muza.desktop.bridge.api", return_value={"data": FOUND}):
+            self.window.query.setText("radiohead")
+            self.window.do_search()
+        self.assertFalse(self.window.download_button.isEnabled())
+        self.assertEqual(self.window.download_button.text(), "Скачать выбранное")
+
+        self.window.select_all()
+        self.assertTrue(self.window.download_button.isEnabled())
+        self.assertEqual(self.window.download_button.text(), "Скачать выбранное (2)")
+
     def test_duration_is_formatted(self):
         self.assertEqual(_fmt_duration(239), "3:59")
         self.assertEqual(_fmt_duration(3661), "1:01:01")

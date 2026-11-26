@@ -61,6 +61,7 @@ class BridgeTests(unittest.TestCase):
                     tracks=[_track("yandex", "7")],
                     total=12,
                     title="OK Computer",
+                    kind="album",
                     next_offset=offset + 1,
                 )
 
@@ -146,6 +147,28 @@ class BridgeTests(unittest.TestCase):
         self.assertIn("vk", names)
         self.assertNotIn("youtube", names)
         self.assertNotIn("jamendo", names)
+
+    def test_yandex_link_search_returns_collection(self):
+        result = {
+            "data": [bridge._register(_track("yandex", "8"))],
+            "total": 367,
+            "title": "SUMMER VIBE",
+            "kind": "playlist",
+            "provider": "yandex",
+            "next_offset": 150,
+            "error": None,
+        }
+        with patch.object(bridge, "yandex_collection", return_value=result):
+            reply = bridge.api(
+                "/search",
+                q="https://music.yandex.ru/playlists/"
+                "23ba72f2-6620-bf66-8dff-06071cf05eaa",
+                providers=["yandex"],
+            )
+
+        self.assertEqual(reply["collection"]["title"], "SUMMER VIBE")
+        self.assertEqual(reply["collection"]["total"], 367)
+        self.assertEqual(reply["next_offset"], 150)
 
     def test_yandex_source_appears_with_token(self):
         with patch.dict(os.environ, {"YANDEX_TOKEN": "y0_X"}):

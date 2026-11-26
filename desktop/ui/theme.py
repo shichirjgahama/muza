@@ -220,6 +220,30 @@ QProgressBar {{
     text-align: center;
 }}
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 4px; }}
+QFrame#pageSize {{
+    background: #1A1A1E;
+    border: 1px solid #303038;
+    border-radius: 9px;
+}}
+QSpinBox#pageSizeSpin {{
+    background: transparent;
+    border: none;
+    padding: 4px 2px;
+    width: 56px;
+}}
+QLabel#statusChipDone {{
+    background: #163B2A;
+    color: #6DDC9B;
+    border-radius: 14px;
+    padding: 7px 14px;
+    font-size: 12px;
+    font-weight: 700;
+}}
+QFrame#collectionBar {{
+    background: #151517;
+    border: 1px solid #28282E;
+    border-radius: 12px;
+}}
 QLabel#filterChip, QPushButton#filterChip {{
     background: #1A1A1E;
     border: 1px solid #303038;
@@ -276,6 +300,11 @@ def _icon(kind: str, color: str = "#9A9AA5", size: int = 20) -> QIcon:
                 QPointF(cx + outer * math.cos(radians),
                         cy + outer * math.sin(radians)),
             )
+    elif kind == "playlist":
+        for offset in (5, 10, 15):
+            painter.drawLine(QPointF(4, offset), QPointF(size - 5, offset))
+        painter.drawEllipse(QPointF(size - 6, size - 5), 2.5, 2.5)
+        painter.drawLine(QPointF(size - 6, size - 5), QPointF(size - 6, size - 10))
     elif kind == "disc":
         painter.drawEllipse(rect)
         painter.drawEllipse(rect.adjusted(5, 5, -5, -5))

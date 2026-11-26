@@ -84,7 +84,12 @@ def _search(
             "data": result["data"],
             "total": result["total"],
             "next_offset": result["next_offset"],
-            "warning": f"Яндекс Музыка: {result.get('title') or ''}, {result['total']} треков",
+            "collection": {
+                "title": result.get("title") or "Без названия",
+                "kind": result.get("kind") or "playlist",
+                "provider": result.get("provider") or "yandex",
+                "total": result["total"],
+            },
         }
 
     ref = parse_link(query)
@@ -169,6 +174,8 @@ def yandex_collection(ident: str, limit: int = 150, offset: int = 0) -> dict:
             "data": [_register(track) for track in resolved.tracks],
             "total": resolved.total,
             "title": resolved.title,
+            "kind": resolved.kind,
+            "provider": "yandex",
             "next_offset": resolved.next_offset,
             "error": None,
         }

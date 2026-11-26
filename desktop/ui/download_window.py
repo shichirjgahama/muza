@@ -184,6 +184,7 @@ def _title_block(layout: QVBoxLayout, title: str, subtitle: str) -> None:
 
 
 def _styled_table(table: QTableWidget) -> None:
+    table.setShowGrid(False)
     table.setAlternatingRowColors(True)
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -280,13 +281,13 @@ class DownloadWindow(QMainWindow):
         top.setFixedHeight(54)
         top_row = QHBoxLayout(top)
         top_row.setContentsMargins(28, 0, 28, 0)
-        self.breadcrumb = QLabel("Библиотека   /   Поиск")
+        self.breadcrumb = QLabel("Поиск")
         self.breadcrumb.setObjectName("breadcrumb")
         top_row.addWidget(self.breadcrumb)
         top_row.addStretch()
-        mode = QLabel("Только загрузка")
-        mode.setObjectName("breadcrumb")
-        top_row.addWidget(mode)
+        self.mode_status = QLabel("Готово")
+        self.mode_status.setObjectName("breadcrumb")
+        top_row.addWidget(self.mode_status)
         layout.addWidget(top)
 
         self.stack = QStackedWidget()
@@ -298,7 +299,7 @@ class DownloadWindow(QMainWindow):
 
     def switch_page(self, index: int, name: str) -> None:
         self.stack.setCurrentIndex(index)
-        self.breadcrumb.setText(f"Библиотека   /   {name}")
+        self.breadcrumb.setText(name)
 
     def _search_page(self) -> QWidget:
         page = QWidget()
@@ -326,14 +327,22 @@ class DownloadWindow(QMainWindow):
         card_layout.addLayout(search_row)
 
         options = QHBoxLayout()
-        per_page = QLabel("Треков на страницу")
+        size_box = QFrame()
+        size_box.setObjectName("pageSize")
+        size_layout = QHBoxLayout(size_box)
+        size_layout.setContentsMargins(8, 2, 6, 2)
+        size_layout.setSpacing(4)
+        per_page = QLabel("На странице")
         per_page.setObjectName("fieldLabel")
         self.limit_field = QSpinBox()
+        self.limit_field.setObjectName("pageSizeSpin")
         self.limit_field.setRange(1, 500)
         self.limit_field.setValue(150)
+        self.limit_field.setAlignment(Qt.AlignCenter)
         self.limit_field.setToolTip("Сколько треков запрашивать за один раз")
-        options.addWidget(per_page)
-        options.addWidget(self.limit_field)
+        size_layout.addWidget(per_page)
+        size_layout.addWidget(self.limit_field)
+        options.addWidget(size_box)
         options.addSpacing(20)
         sources_label = QLabel("ИСТОЧНИКИ")
         sources_label.setObjectName("sectionLabel")
@@ -353,6 +362,29 @@ class DownloadWindow(QMainWindow):
         self.sources_row.addStretch()
         card_layout.addLayout(self.sources_row)
         layout.addWidget(card)
+
+        self.collection_bar = QFrame()
+        self.collection_bar.setObjectName("collectionBar")
+        collection_row = QHBoxLayout(self.collection_bar)
+        collection_row.setContentsMargins(16, 12, 16, 12)
+        collection_row.setSpacing(14)
+        collection_icon = QLabel()
+        collection_icon.setPixmap(icon("playlist", "#8E93FF", 30).pixmap(30, 30))
+        collection_row.addWidget(collection_icon)
+        collection_text = QVBoxLayout()
+        collection_text.setSpacing(2)
+        self.collection_title = QLabel("")
+        self.collection_title.setObjectName("cardTitle")
+        self.collection_meta = QLabel("")
+        self.collection_meta.setObjectName("cardMeta")
+        collection_text.addWidget(self.collection_title)
+        collection_text.addWidget(self.collection_meta)
+        collection_row.addLayout(collection_text, 1)
+        loaded_chip = QLabel("Загружено в список")
+        loaded_chip.setObjectName("statusChipDone")
+        collection_row.addWidget(loaded_chip)
+        self.collection_bar.hide()
+        layout.addWidget(self.collection_bar)
 
         self.empty_state = QFrame()
         self.empty_state.setObjectName("emptyState")
@@ -380,6 +412,7 @@ class DownloadWindow(QMainWindow):
         self.table.setColumnWidth(2, 230)
         self.table.setColumnWidth(3, 380)
         _styled_table(self.table)
+        self.table.itemChanged.connect(self.update_download_button)
         self.table.hide()
         layout.addWidget(self.table, 1)
 
@@ -401,7 +434,19 @@ class DownloadWindow(QMainWindow):
         bottom.addWidget(select_all)
         bottom.addWidget(self.download_button)
         layout.addLayout(bottom)
+        self.update_download_button()
         return page
+
+    def update_download_button(self) -> None:
+        selected = 0
+        for row in range(self.table.rowCount()):
+            check = self.table.item(row, 0)
+            if check is not None and check.checkState() == Qt.Checked:
+                selected += 1
+        self.download_button.setEnabled(selected > 0)
+        self.download_button.setText(
+            f"Скачать выбранное ({selected})" if selected else "Скачать выбранное"
+        )
 
     def _downloads_page(self) -> QWidget:
         page = QWidget()
@@ -517,6 +562,24 @@ class DownloadWindow(QMainWindow):
         layout.addWidget(card, 1)
         return page
 
+    def _show_collection(self, collection: dict | None) -> None:
+        if not collection:
+            self.collection_bar.hide()
+            return
+        kind = {
+            "album": "Альбом",
+            "playlist": "Плейлист",
+            "track": "Трек",
+        }.get(collection.get("kind"), "Коллекция")
+        provider = {
+            "yandex": "Яндекс Музыка",
+            "vk": "VK Музыка",
+        }.get(collection.get("provider"), collection.get("provider") or "Источник")
+        total = int(collection.get("total") or 0)
+        self.collection_title.setText(collection.get("title") or "Без названия")
+        self.collection_meta.setText(f"{provider} · {kind} · {total} треков")
+        self.collection_bar.show()
+
     def do_search(self) -> None:
         query = self.query.text().strip()
         if not query:
@@ -527,6 +590,7 @@ class DownloadWindow(QMainWindow):
         self.search_status.setText("Ищу...")
         QApplication.processEvents()
         reply = bridge.api("/search", q=query, limit=limit, providers=names, offset=0)
+        self._show_collection(reply.get("collection"))
         self.results = {}
         self.table.setRowCount(0)
         self._add_rows(reply.get("data", []))
@@ -539,6 +603,7 @@ class DownloadWindow(QMainWindow):
             reply.get("error") or reply.get("warning")
             or f"Найдено: {len(self.results)} из {self.total}"
         )
+        self.update_download_button()
 
     def load_more(self) -> None:
         if not self.link_query or not self.next_offset:
@@ -560,6 +625,7 @@ class DownloadWindow(QMainWindow):
         self.search_status.setText(
             f"Показано: {len(self.results)} из {self.total}, добавлено {added}"
         )
+        self.update_download_button()
 
     def _add_rows(self, items: list[dict]) -> int:
         added = 0
@@ -597,6 +663,7 @@ class DownloadWindow(QMainWindow):
             check = self.table.item(row, 0)
             if check is not None:
                 check.setCheckState(Qt.Checked)
+        self.update_download_button()
 
     def start_download(self) -> None:
         items = []
@@ -719,6 +786,9 @@ class DownloadWindow(QMainWindow):
         }
         for key, chip in self.filter_chips.items():
             chip.setText(f"{chip.text().split(' · ')[0]} · {counts[key]}")
+        self.mode_status.setText(
+            f"Загрузка: {active_count}" if active_count else "Готово"
+        )
 
         for entry in entries:
             status = entry.get("status")
