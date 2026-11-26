@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -63,6 +64,9 @@ class DownloadWindow(QMainWindow):
         self.settings = Settings()
         self.desktop_db = APP_DIR / "desktop.db"
         self.results: dict[str, dict] = {}
+        self.link_query = ""
+        self.total = 0
+        self.next_offset = 0
         self.worker: DownloadWorker | None = None
 
         self.player = QMediaPlayer(self)
@@ -126,6 +130,11 @@ class DownloadWindow(QMainWindow):
         search_button = QPushButton("Найти")
         search_button.clicked.connect(self.do_search)
         row.addWidget(self.query, 1)
+        self.limit_field = QSpinBox()
+        self.limit_field.setRange(1, 500)
+        self.limit_field.setValue(150)
+        self.limit_field.setToolTip("Сколько треков запрашивать за один раз")
+        row.addWidget(self.limit_field)
         row.addWidget(search_button)
         layout.addLayout(row)
 
@@ -147,9 +156,13 @@ class DownloadWindow(QMainWindow):
 
         bottom = QHBoxLayout()
         self.search_status = QLabel("")
+        self.more_button = QPushButton("Показать ещё")
+        self.more_button.clicked.connect(self.load_more)
+        self.more_button.setEnabled(False)
         self.download_button = QPushButton("Скачать выбранное")
         self.download_button.clicked.connect(self.start_download)
         bottom.addWidget(self.search_status, 1)
+        bottom.addWidget(self.more_button)
         bottom.addWidget(self.download_button)
         layout.addLayout(bottom)
         return page
@@ -220,18 +233,58 @@ class DownloadWindow(QMainWindow):
         if not query:
             return
         names = [name for name, box in self.source_checks.items() if box.isChecked()]
+        limit = self.limit_field.value()
+        self.link_query = query
         self.search_status.setText("Ищу...")
         QApplication.processEvents()
-        reply = bridge.api("/search", q=query, limit=30, providers=names)
-        self.results = {item["id"]: item for item in reply.get("data", [])}
+        reply = bridge.api("/search", q=query, limit=limit, providers=names, offset=0)
+        self.results = {}
         self.table.setRowCount(0)
-        for item in reply.get("data", []):
+        self._add_rows(reply.get("data", []))
+
+        self.total = int(reply.get("total") or len(self.results))
+        offset = reply.get("next_offset")
+        self.next_offset = int(offset) if offset is not None else 0
+        self.more_button.setEnabled(bool(self.next_offset and self.next_offset < self.total))
+        self.search_status.setText(
+            reply.get("error") or reply.get("warning")
+            or f"Найдено: {len(self.results)} из {self.total}"
+        )
+
+    def load_more(self) -> None:
+        if not self.link_query or not self.next_offset:
+            return
+        names = [name for name, box in self.source_checks.items() if box.isChecked()]
+        self.more_button.setEnabled(False)
+        reply = bridge.api(
+            "/search",
+            q=self.link_query,
+            limit=self.limit_field.value(),
+            providers=names,
+            offset=self.next_offset,
+        )
+        added = self._add_rows(reply.get("data", []))
+        self.total = int(reply.get("total") or self.total)
+        offset = reply.get("next_offset")
+        self.next_offset = int(offset) if offset is not None else 0
+        self.more_button.setEnabled(bool(self.next_offset and self.next_offset < self.total))
+        self.search_status.setText(
+            f"Показано: {len(self.results)} из {self.total}, добавлено {added}"
+        )
+
+    def _add_rows(self, items: list[dict]) -> int:
+        added = 0
+        for item in items:
+            ident = item.get("id", "")
+            if ident in self.results:
+                continue
+            self.results[ident] = item
             row = self.table.rowCount()
             self.table.insertRow(row)
             check = QTableWidgetItem()
             check.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
             check.setCheckState(Qt.Unchecked)
-            check.setData(Qt.UserRole, item.get("id", ""))
+            check.setData(Qt.UserRole, ident)
             self.table.setItem(row, 0, check)
             artist = item.get("artist", "")
             provider = ""
@@ -241,9 +294,8 @@ class DownloadWindow(QMainWindow):
             self.table.setItem(row, 2, QTableWidgetItem(artist.strip()))
             self.table.setItem(row, 3, QTableWidgetItem(item.get("title", "")))
             self.table.setItem(row, 4, QTableWidgetItem(str(item.get("duration", ""))))
-        self.search_status.setText(
-            reply.get("error") or f"Найдено: {len(self.results)}"
-        )
+            added += 1
+        return added
 
     def start_download(self) -> None:
         items = []

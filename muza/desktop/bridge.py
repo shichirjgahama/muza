@@ -16,6 +16,7 @@ from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
 from ..storage.db import History
 from ..vk_links import parse as parse_link
+from ..providers.yandex import parse_link as parse_yandex_link
 
 DEEZER_API = "https://api.deezer.com"
 SESSION = requests.Session()
@@ -66,9 +67,25 @@ def _deezer(path: str, **params) -> dict:
         return {}
 
 
-def _search(query: str, limit: int, providers: list[str] | None = None) -> dict:
+def _search(
+    query: str,
+    limit: int,
+    providers: list[str] | None = None,
+    offset: int = 0,
+) -> dict:
     found: list[dict] = []
     names = providers if providers is not None else sorted(available_providers())
+
+    if parse_yandex_link(query) is not None and "yandex" in names:
+        result = yandex_collection(query, limit=limit, offset=offset)
+        if result.get("error"):
+            return {"data": [], "total": 0, "error": result["error"]}
+        return {
+            "data": result["data"],
+            "total": result["total"],
+            "next_offset": result["next_offset"],
+            "warning": f"Яндекс Музыка: {result.get('title') or ''}, {result['total']} треков",
+        }
 
     ref = parse_link(query)
     if ref is not None and "vk" in names and "vk" in available_providers():
@@ -139,17 +156,20 @@ def register_raw(raw: dict) -> dict:
     }
 
 
-def yandex_collection(ident: str, limit: int = 150) -> dict:
+def yandex_collection(ident: str, limit: int = 150, offset: int = 0) -> dict:
 
     from ..providers.yandex import YandexProvider
 
     try:
         settings = _settings()
-        resolved = YandexProvider(settings).resolve_collection(ident, limit=limit)
+        resolved = YandexProvider(settings).resolve_collection(
+            ident, limit=limit, offset=offset
+        )
         return {
             "data": [_register(track) for track in resolved.tracks],
             "total": resolved.total,
             "title": resolved.title,
+            "next_offset": resolved.next_offset,
             "error": None,
         }
     except Exception as exc:
@@ -249,7 +269,12 @@ def api(path: str, **params: Any) -> dict:
         raw = params.get("providers")
         if isinstance(raw, str):
             raw = [item.strip() for item in raw.split(",") if item.strip()]
-        return _search(str(params.get("q", "")), int(params.get("limit", 30)), raw)
+        return _search(
+            str(params.get("q", "")),
+            int(params.get("limit", 30)),
+            raw,
+            int(params.get("offset", 0)),
+        )
 
     return _deezer(path, **params)
 

@@ -85,6 +85,28 @@ class DownloadWindowTests(unittest.TestCase):
         self.assertEqual(self.window.table.item(1, 1).text(), "")
         self.assertIn("2", self.window.search_status.text())
 
+    def test_load_more_appends_tracks(self):
+        page1 = {
+            "data": [FOUND[0]],
+            "total": 4,
+            "next_offset": 1,
+        }
+        page2 = {
+            "data": [FOUND[1], FOUND[0]],
+            "total": 4,
+            "next_offset": 4,
+        }
+        with patch("muza.desktop.bridge.api", side_effect=[page1, page2]) as api:
+            self.window.query.setText("radiohead")
+            self.window.do_search()
+            self.assertTrue(self.window.more_button.isEnabled())
+            self.window.load_more()
+
+        self.assertEqual(api.call_count, 2)
+        self.assertEqual(api.call_args.kwargs["offset"], 1)
+        self.assertEqual(self.window.table.rowCount(), 2)
+        self.assertFalse(self.window.more_button.isEnabled())
+
     def test_search_without_selection_downloads_nothing(self):
         with patch("muza.desktop.bridge.api", return_value={"data": FOUND}):
             self.window.query.setText("radiohead")

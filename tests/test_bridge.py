@@ -4,6 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
+from muza.config import Settings
 from muza.core.models import Track
 from muza.desktop import bridge
 
@@ -54,16 +55,25 @@ class BridgeTests(unittest.TestCase):
             def __init__(self, settings):
                 pass
 
-            def resolve_collection(self, ident, limit=150):
+            def resolve_collection(self, ident, limit=150, offset=0):
+                self.offset = offset
                 return SimpleNamespace(
-                    tracks=[_track("yandex", "7")], total=1, title="OK Computer"
+                    tracks=[_track("yandex", "7")],
+                    total=12,
+                    title="OK Computer",
+                    next_offset=offset + 1,
                 )
 
-        with patch("muza.providers.yandex.YandexProvider", Fake):
-            result = bridge.yandex_collection("https://music.yandex.ru/album/1")
+        fake = Fake(Settings())
+        with patch("muza.providers.yandex.YandexProvider", return_value=fake):
+            result = bridge.yandex_collection(
+                "https://music.yandex.ru/album/1", limit=1, offset=3
+            )
 
+        self.assertEqual(fake.offset, 3)
+        self.assertEqual(result["next_offset"], 4)
         self.assertEqual(result["title"], "OK Computer")
-        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["total"], 12)
         self.assertEqual(result["data"][0]["artist"], "[yandex] void, BABY BOI")
 
     def test_unknown_track_is_not_ours(self):
