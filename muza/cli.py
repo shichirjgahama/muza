@@ -226,6 +226,14 @@ def _cmd_yandex(settings: Settings, console: Console, args: argparse.Namespace) 
     if not tracks:
         console.print("[yellow]Ничего не найдено[/]")
         return 0
+
+    without_url = sum(1 for track in tracks if not track.stream_url)
+    if without_url:
+        console.print(
+            f"[yellow]Внимание: у {without_url} из {len(tracks)} треков нет прямой "
+            "ссылки на MP3. Возможно, нужна подписка Плюс или регион недоступен.[/]"
+        )
+
     if args.list_only:
         _print_tracks(console, tracks)
         return 0

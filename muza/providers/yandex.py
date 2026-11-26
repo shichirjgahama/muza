@@ -120,12 +120,12 @@ class YandexProvider(Provider):
             ext="mp3",
         )
 
-    def _with_url(self, track: Track) -> Track | None:
+    def _with_url(self, track: Track) -> Track:
 
         try:
             track.stream_url = self.download_url(track.provider_id)
         except ProviderError:
-            return None
+            track.stream_url = None
         return track
 
     def search(self, query: str, limit: int = 10) -> list[Track]:
@@ -177,8 +177,8 @@ class YandexProvider(Provider):
             return Resolved("track", [track], track.title, 1, 1)
 
         if kind == "album":
-            payload = self._get(f"/albums/{ident}")
-            album = ((payload.get("result") or {}).get("album")) if isinstance(payload, dict) else None
+            payload = self._get(f"/albums/{ident}/with-tracks")
+            album = payload.get("result") if isinstance(payload, dict) else None
             if not album:
                 raise ProviderError("Яндекс Музыка: альбом не найден")
             all_items = album.get("tracks") or []
@@ -191,7 +191,10 @@ class YandexProvider(Provider):
             title = album.get("title")
         else:
             payload = self._get(f"/users/{owner}/playlists/{ident}")
-            playlist = ((payload.get("result") or {}).get("playlist")) if isinstance(payload, dict) else None
+            result = payload.get("result") if isinstance(payload, dict) else None
+            playlist = None
+            if isinstance(result, dict):
+                playlist = result.get("playlist") or result
             if not playlist:
                 raise ProviderError("Яндекс Музыка: плейлист не найден")
             all_items = playlist.get("tracks") or []
@@ -263,18 +266,37 @@ class YandexProvider(Provider):
             if not isinstance(item, dict):
                 continue
             info_url = item.get("downloadInfoUrl")
-            signature = item.get("signature")
-            if not info_url or not signature:
+            if not info_url:
                 continue
             try:
                 response = self._session.get(info_url, timeout=self.settings.timeout)
                 response.raise_for_status()
-                match = re.search(r"<path>(.*?)</path>", response.text)
+                xml = response.text
             except requests.RequestException:
                 continue
-            if not match:
+
+            def tag(name: str) -> str | None:
+                match = re.search(rf"<{name}>(.*?)</{name}>", xml)
+                return match.group(1) if match else None
+
+            host, path = tag("host"), tag("path")
+            ts, sign = tag("ts"), tag("s")
+            if not path:
                 continue
-            key = hashlib.md5(signature.encode()).hexdigest()
-            return f"https://storage.mds.yandex.net/get-mp3/{key}/{match.group(1)}"
+
+            if (
+                "/rmusic/" in path
+                or "U2FsdGVkX1" in path
+                or "Salted__" in path
+            ):
+                raise ProviderError(
+                    "Яндекс Музыка: файл защищён, расшифровка не выполняется"
+                )
+            signature = item.get("signature")
+            if signature:
+                key = hashlib.md5(signature.encode()).hexdigest()
+                return f"https://storage.mds.yandex.net/get-mp3/{key}/{path.lstrip('/')}"
+            if host and ts and sign:
+                return f"https://{host}{path}?ts={ts}&sign={sign}"
 
         raise ProviderError("Яндекс Музыка: не удалось получить ссылку на MP3")

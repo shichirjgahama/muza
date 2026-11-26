@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from muza.config import Settings
+from muza.core.provider import ProviderError
 from muza.providers.yandex import (
     OAUTH_URL,
     YandexProvider,
@@ -131,14 +132,17 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(len(tracks), 1)
         self.assertEqual(tracks[0].stream_url, "https://cdn/x.mp3")
 
-    def test_track_without_download_url_is_dropped(self):
-        from muza.core.provider import ProviderError
-
+    def test_track_without_download_url_is_kept(self):
         self.provider._get = MagicMock(
             return_value={"result": {"tracks": {"results": [ITEM]}}}
         )
         self.provider.download_url = MagicMock(side_effect=ProviderError("нет"))
-        self.assertEqual(self.provider.search("radiohead"), [])
+
+        tracks = self.provider.search("radiohead")
+
+        self.assertEqual(len(tracks), 1)
+        self.assertIsNone(tracks[0].stream_url)
+        self.assertEqual(tracks[0].title, "Karma Police")
 
 
 class FileInfoTests(unittest.TestCase):
@@ -180,6 +184,90 @@ class FileInfoTests(unittest.TestCase):
         self.assertEqual(params["transports"], "encraw")
         self.assertTrue(params["sign"])
         self.assertNotIn("=", params["sign"])
+
+
+class CollectionTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = YandexProvider(Settings(yandex_token="y0_X"))
+
+    def test_album_is_read_from_volumes(self):
+        payload = {
+            "result": {
+                "title": "Pablo Honey",
+                "volumes": [[ITEM, {**ITEM, "id": 2, "title": "You"}]],
+            }
+        }
+        self.provider._get = MagicMock(return_value=payload)
+        with patch.object(self.provider, "_with_url", side_effect=lambda t: t):
+            resolved = self.provider.resolve_collection(
+                "https://music.yandex.ru/album/3389005", limit=1
+            )
+
+        self.assertEqual(resolved.kind, "album")
+        self.assertEqual(resolved.title, "Pablo Honey")
+        self.assertEqual(resolved.total, 2)
+        self.assertEqual(len(resolved.tracks), 1)
+        self.assertEqual(resolved.tracks[0].title, "Karma Police")
+        self.provider._get.assert_called_once_with("/albums/3389005/with-tracks")
+
+    def test_playlist_unwraps_trackshort(self):
+        payload = {
+            "result": {
+                "title": "My list",
+                "tracks": [{"id": "1", "track": ITEM}],
+            }
+        }
+        self.provider._get = MagicMock(return_value=payload)
+        with patch.object(self.provider, "_with_url", side_effect=lambda t: t):
+            resolved = self.provider.resolve_collection(
+                "https://music.yandex.ru/users/ivan/playlists/7"
+            )
+
+        self.assertEqual(resolved.kind, "playlist")
+        self.assertEqual(resolved.title, "My list")
+        self.assertEqual(resolved.total, 1)
+        self.assertEqual(resolved.tracks[0].title, "Karma Police")
+
+
+class XmlResponse:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def raise_for_status(self) -> None:
+        return None
+
+
+class LegacyUrlTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = YandexProvider(Settings(yandex_token="y0_X"))
+
+    def test_plain_download_info_builds_url(self):
+        item = {"downloadInfoUrl": "https://storage.example/info"}
+        xml = (
+            "<download-info><host>mds.example</host>"
+            "<path>/music/file.mp3</path><ts>abc</ts><s>def</s>"
+            "</download-info>"
+        )
+        self.provider._get = MagicMock(return_value={"result": [item]})
+        self.provider._session.get = MagicMock(return_value=XmlResponse(xml))
+
+        self.assertEqual(
+            self.provider._legacy_url("1"),
+            "https://mds.example/music/file.mp3?ts=abc&sign=def",
+        )
+
+    def test_encrypted_download_info_is_refused(self):
+        item = {"downloadInfoUrl": "https://storage.example/info"}
+        xml = (
+            "<download-info><host>mds.example</host>"
+            "<path>/rmusic/U2FsdGVkX1abc/1</path>"
+            "<ts>abc</ts><s>def</s></download-info>"
+        )
+        self.provider._get = MagicMock(return_value={"result": [item]})
+        self.provider._session.get = MagicMock(return_value=XmlResponse(xml))
+
+        with self.assertRaises(ProviderError):
+            self.provider._legacy_url("1")
 
 
 if __name__ == "__main__":
