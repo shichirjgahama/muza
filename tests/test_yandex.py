@@ -58,6 +58,15 @@ class LinkTests(unittest.TestCase):
             ("playlist", "7", "ivan"),
         )
 
+    def test_playlist_uuid_link(self):
+        self.assertEqual(
+            parse_link(
+                "https://music.yandex.ru/playlists/"
+                "23ba72f2-6620-bf66-8dff-06071cf05eaa?utm_source=web"
+            ),
+            ("playlist", "23ba72f2-6620-bf66-8dff-06071cf05eaa", ""),
+        )
+
     def test_not_a_yandex_link(self):
         self.assertIsNone(parse_link("https://vk.com/audio1_2"))
         self.assertIsNone(parse_link("просто запрос"))
@@ -250,6 +259,25 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(resolved.title, "My list")
         self.assertEqual(resolved.total, 1)
         self.assertEqual(resolved.tracks[0].title, "Karma Police")
+
+    def test_playlist_by_uuid_uses_playlist_endpoint(self):
+        payload = {
+            "result": {
+                "title": "SUMMER VIBE",
+                "tracks": [{"id": "1", "track": ITEM}],
+            }
+        }
+        self.provider._get = MagicMock(return_value=payload)
+        with patch.object(self.provider, "_with_url", side_effect=lambda t: t):
+            resolved = self.provider.resolve_collection(
+                "https://music.yandex.ru/playlists/"
+                "23ba72f2-6620-bf66-8dff-06071cf05eaa"
+            )
+
+        self.assertEqual(resolved.title, "SUMMER VIBE")
+        self.provider._get.assert_called_once_with(
+            "/playlist/23ba72f2-6620-bf66-8dff-06071cf05eaa"
+        )
 
 
 class XmlResponse:

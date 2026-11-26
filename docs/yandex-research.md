@@ -44,6 +44,7 @@ https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418a
 | Трек по id | `GET /tracks?track-ids=...` | `result`, список из одного трека |
 | Альбом | `GET /albums/{id}/with-tracks` | `result.volumes`, списки треков |
 | Плейлист | `GET /users/{owner}/playlists/{id}` | `result`, список обёрток или playlist с tracks |
+| Плейлист по UUID | `GET /playlist/{uuid}` | `result` с полем `tracks` |
 | Ссылка на файл | `GET /get-file-info` | `result.downloadInfo` с адресами MP3 320 |
 | Старый путь | `GET /tracks/{id}/download-info` | XML с путём и подписью |
 
@@ -126,7 +127,7 @@ Android-ключом `p93jhgh689SBReK6ghtw62` без правильного за
 * альбом «Pablo Honey» разобран и скачан по ссылке, повторный трек пропущен
   историей как уже скачанный;
 * веб-API `/api/resolve` корректно возвращает треки альбома;
-* все 118 тестов ядра проходят.
+* все 120 тестов ядра проходят.
 
 Ранее запрос с Android-ключом давал 403, а старый `download-info` возвращал
 зашифрованный путь. Причины найдены после изучения репозитория `yandex-music-api`

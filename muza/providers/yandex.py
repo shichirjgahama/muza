@@ -26,6 +26,7 @@ OAUTH_URL = (
 TRACK_PATH = re.compile(r"/(?:album/\d+/)?track/(\d+)")
 ALBUM_PATH = re.compile(r"/album/(\d+)")
 PLAYLIST_PATH = re.compile(r"/users/([^/]+)/playlists/(\d+)")
+PLAYLIST_UUID_PATH = re.compile(r"/playlists/([0-9a-fA-F-]{36})")
 
 
 @dataclass
@@ -52,6 +53,9 @@ def parse_link(url: str) -> tuple[str, str, str] | None:
     playlist = PLAYLIST_PATH.search(text)
     if playlist:
         return "playlist", playlist.group(2), playlist.group(1)
+    playlist_uuid = PLAYLIST_UUID_PATH.search(text)
+    if playlist_uuid:
+        return "playlist", playlist_uuid.group(1), ""
     track = TRACK_PATH.search(text)
     if track:
         return "track", track.group(1), ""
@@ -192,7 +196,10 @@ class YandexProvider(Provider):
                 ]
             title = album.get("title")
         else:
-            payload = self._get(f"/users/{owner}/playlists/{ident}")
+            if owner:
+                payload = self._get(f"/users/{owner}/playlists/{ident}")
+            else:
+                payload = self._get(f"/playlist/{ident}")
             result = payload.get("result") if isinstance(payload, dict) else None
             playlist = None
             if isinstance(result, dict):

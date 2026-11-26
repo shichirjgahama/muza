@@ -201,6 +201,7 @@ https://oauth.yandex.ru/authorize?response_type=token&client_id=23cabbbdc6cd418a
 ```powershell
 python -m muza yandex "https://music.yandex.ru/album/12345" -n 50
 python -m muza yandex "https://music.yandex.ru/users/ivan/playlists/7" -n 50
+python -m muza yandex "https://music.yandex.ru/playlists/23ba72f2-6620-bf66-8dff-06071cf05eaa" -n 50
 python -m muza yandex "radiohead" -n 10 --list-only
 python -m muza get "https://music.yandex.ru/track/12345678" -y
 ```
