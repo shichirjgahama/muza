@@ -15,7 +15,8 @@ from ..core.provider import Provider, ProviderError, register
 API = "https://api.music.yandex.net"
 
 
-SIGN_KEY = "p93jhgh689SBReK6ghtw62"
+SIGN_KEY = "kzqU4XhfCaY6B6JTHODeq5"
+DESKTOP_CLIENT = "YandexMusicDesktopAppWindows/5.95.0"
 
 OAUTH_URL = (
     "https://oauth.yandex.ru/authorize"
@@ -78,6 +79,7 @@ class YandexProvider(Provider):
             {
                 "Authorization": f"OAuth {settings.yandex_token}",
                 "User-Agent": "muza/0.1",
+                "X-Yandex-Music-Client": DESKTOP_CLIENT,
             }
         )
 
@@ -223,7 +225,7 @@ class YandexProvider(Provider):
 
         quality = "hq"
         codecs = "mp3"
-        transport = "encraw"
+        transport = "raw"
         message = f"{ts}{track_id}{quality}{codecs}{transport}"
         digest = hmac.new(SIGN_KEY.encode(), message.encode(), hashlib.sha256).digest()
         sign = base64.b64encode(digest).decode()[:-1]
@@ -239,6 +241,7 @@ class YandexProvider(Provider):
                     "transports": transport,
                     "sign": sign,
                 },
+                headers={"X-Yandex-Music-Client": DESKTOP_CLIENT},
                 timeout=self.settings.timeout,
             )
             response.raise_for_status()
@@ -246,6 +249,9 @@ class YandexProvider(Provider):
         except (requests.RequestException, ValueError):
             return None
 
+        result = payload.get("result") if isinstance(payload, dict) else None
+        if isinstance(result, dict) and isinstance(result.get("downloadInfo"), dict):
+            payload = result
         info = (payload.get("downloadInfo") or {}) if isinstance(payload, dict) else {}
 
         if info.get("key"):

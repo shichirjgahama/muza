@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 from muza.config import Settings
 from muza.core.provider import ProviderError
 from muza.providers.yandex import (
+    DESKTOP_CLIENT,
     OAUTH_URL,
     YandexProvider,
     _cover,
@@ -149,12 +150,31 @@ class FileInfoTests(unittest.TestCase):
     def setUp(self):
         self.provider = YandexProvider(Settings(yandex_token="y0_X"))
 
+    def test_session_has_desktop_client_header(self):
+        self.assertEqual(
+            self.provider._session.headers["X-Yandex-Music-Client"], DESKTOP_CLIENT
+        )
+
     def test_plain_mp3_url_is_returned(self):
         payload = {"downloadInfo": {"codec": "mp3", "urls": ["https://cdn/x.mp3"]}}
         self.provider._session.get = MagicMock(return_value=FakeResponse(payload))
         self.assertEqual(
             self.provider._file_info_url("1"), "https://cdn/x.mp3"
         )
+
+    def test_result_wrapper_is_unwrapped(self):
+        payload = {
+            "result": {
+                "downloadInfo": {
+                    "codec": "mp3",
+                    "bitrate": 320,
+                    "transport": "raw",
+                    "urls": ["https://cdn/x.mp3"],
+                }
+            }
+        }
+        self.provider._session.get = MagicMock(return_value=FakeResponse(payload))
+        self.assertEqual(self.provider._file_info_url("1"), "https://cdn/x.mp3")
 
     def test_encrypted_file_is_skipped(self):
         payload = {
@@ -181,7 +201,10 @@ class FileInfoTests(unittest.TestCase):
         params = get.call_args.kwargs["params"]
         self.assertEqual(params["trackId"], "42")
         self.assertEqual(params["codecs"], "mp3")
-        self.assertEqual(params["transports"], "encraw")
+        self.assertEqual(params["transports"], "raw")
+        self.assertEqual(
+            get.call_args.kwargs["headers"]["X-Yandex-Music-Client"], DESKTOP_CLIENT
+        )
         self.assertTrue(params["sign"])
         self.assertNotIn("=", params["sign"])
 
