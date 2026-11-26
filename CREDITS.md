@@ -9,7 +9,7 @@
 менеджер загрузок:
 
 - `desktop/main.py`, точка входа;
-- `desktop/ui/download_window.py`, четыре вкладки и локальный плеер;
+- `desktop/ui/download_window.py`, три вкладки и очередь загрузки без плеера;
 - `desktop/tests/test_download_window.py`, тесты окна.
 
 Кода PyMusic Wave в текущей версии нет, поэтому лицензионных ограничений на

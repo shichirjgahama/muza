@@ -5,7 +5,6 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -14,7 +13,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -69,12 +67,6 @@ class DownloadWindow(QMainWindow):
         self.next_offset = 0
         self.worker: DownloadWorker | None = None
 
-        self.player = QMediaPlayer(self)
-        self.audio = QAudioOutput(self)
-        self.player.setAudioOutput(self.audio)
-        self.audio.setVolume(0.7)
-        self.current_file: str | None = None
-
         root = QWidget()
         self.setCentralWidget(root)
         outer = QVBoxLayout(root)
@@ -90,7 +82,7 @@ class DownloadWindow(QMainWindow):
         title.setStyleSheet(f"color: {ACCENT}; font-size: 20px; font-weight: bold;")
         nv.addWidget(title)
         group = QButtonGroup(self)
-        for index, name in enumerate(("Поиск", "Загрузки", "История", "Настройки")):
+        for index, name in enumerate(("Поиск", "Загрузки", "Настройки")):
             button = QPushButton("  " + name)
             button.setCheckable(True)
             button.clicked.connect(lambda _, i=index: self.stack.setCurrentIndex(i))
@@ -104,20 +96,9 @@ class DownloadWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.addWidget(self._search_page())
         self.stack.addWidget(self._downloads_page())
-        self.stack.addWidget(self._history_page())
         self.stack.addWidget(self._settings_page())
         body.addWidget(self.stack, 1)
         outer.addLayout(body, 1)
-
-        bar = QHBoxLayout()
-        self.now = QLabel("Локальный плеер: файл не выбран")
-        self.play = QPushButton("Воспроизвести")
-        self.play.clicked.connect(self.toggle_play)
-        bar.addWidget(self.now, 1)
-        bar.addWidget(self.play)
-        outer.addLayout(bar)
-
-        self.load_downloads()
 
     def _search_page(self) -> QWidget:
         page = QWidget()
@@ -159,10 +140,13 @@ class DownloadWindow(QMainWindow):
         self.more_button = QPushButton("Показать ещё")
         self.more_button.clicked.connect(self.load_more)
         self.more_button.setEnabled(False)
+        select_all = QPushButton("Выбрать все")
+        select_all.clicked.connect(self.select_all)
         self.download_button = QPushButton("Скачать выбранное")
         self.download_button.clicked.connect(self.start_download)
         bottom.addWidget(self.search_status, 1)
         bottom.addWidget(self.more_button)
+        bottom.addWidget(select_all)
         bottom.addWidget(self.download_button)
         layout.addLayout(bottom)
         return page
@@ -170,27 +154,15 @@ class DownloadWindow(QMainWindow):
     def _downloads_page(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.addWidget(QLabel("Скачанные файлы. Двойной щелчок: локальное воспроизведение."))
         buttons = QHBoxLayout()
         refresh = QPushButton("Обновить")
-        refresh.clicked.connect(self.load_downloads)
+        refresh.clicked.connect(self.load_history)
         folder = QPushButton("Открыть папку")
         folder.clicked.connect(self.open_folder)
         buttons.addWidget(refresh)
         buttons.addWidget(folder)
         buttons.addStretch()
         layout.addLayout(buttons)
-        self.files = QListWidget()
-        self.files.itemDoubleClicked.connect(self.play_file)
-        layout.addWidget(self.files, 1)
-        return page
-
-    def _history_page(self) -> QWidget:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        refresh = QPushButton("Обновить")
-        refresh.clicked.connect(self.load_history)
-        layout.addWidget(refresh)
         self.history_table = QTableWidget(0, 5)
         self.history_table.setHorizontalHeaderLabels(
             ["Статус", "Источник", "Исполнитель", "Название", "Файл"]
@@ -317,26 +289,15 @@ class DownloadWindow(QMainWindow):
         )
         self.worker.start()
 
+    def select_all(self) -> None:
+        for row in range(self.table.rowCount()):
+            check = self.table.item(row, 0)
+            if check is not None:
+                check.setCheckState(Qt.Checked)
+
     def on_downloaded(self, _ident: str, path: str) -> None:
-        self.files.addItem(path)
+        self.load_history()
         self.search_status.setText(f"Скачано: {path}")
-
-    def play_file(self, item) -> None:
-        path = item.text()
-        self.current_file = path
-        self.now.setText(f"Локальный плеер: {Path(path).name}")
-        self.player.setSource(QUrl.fromLocalFile(path))
-        self.player.play()
-
-    def toggle_play(self) -> None:
-        if not self.current_file:
-            return
-        if self.player.playbackState() == QMediaPlayer.PlayingState:
-            self.player.pause()
-            self.play.setText("Воспроизвести")
-        else:
-            self.player.play()
-            self.play.setText("Пауза")
 
     def load_history(self) -> None:
         history = History(self.desktop_db)
@@ -354,24 +315,6 @@ class DownloadWindow(QMainWindow):
                 self.history_table.setItem(
                     index, column, QTableWidgetItem(str(dict(row).get(key) or ""))
                 )
-
-    def load_downloads(self) -> None:
-
-        history = History(self.desktop_db)
-        try:
-            rows = history.recent(500)
-        finally:
-            history.close()
-
-        self.files.clear()
-        seen: set[str] = set()
-        for row in rows:
-            if row["status"] not in {"done", "exists"} or not row["path"]:
-                continue
-            path = Path(row["path"])
-            if path.is_file() and str(path) not in seen:
-                seen.add(str(path))
-                self.files.addItem(str(path))
 
     def open_folder(self) -> None:
         path = Path(self.dir_field.text()).expanduser()

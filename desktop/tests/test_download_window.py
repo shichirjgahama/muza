@@ -7,9 +7,11 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QDesktopServices
     from PySide6.QtWidgets import QApplication, QPushButton
 except ImportError:
-    QApplication = QPushButton = None
+    QApplication = QPushButton = QDesktopServices = Qt = None
 
 
 SOURCES = [
@@ -47,7 +49,6 @@ class DownloadWindowTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.window.player.stop()
         cls.window.close()
         cls.app.processEvents()
 
@@ -56,14 +57,29 @@ class DownloadWindowTests(unittest.TestCase):
         self.window.query.clear()
         self.window.search_status.clear()
 
-    def test_four_tabs(self):
-        self.assertEqual(self.window.stack.count(), 4)
+    def test_three_tabs(self):
+        self.assertEqual(self.window.stack.count(), 3)
         labels = [
             button.text().strip()
             for button in self.window.findChildren(QPushButton)
             if button.isCheckable()
         ]
-        self.assertEqual(labels, ["Поиск", "Загрузки", "История", "Настройки"])
+        self.assertEqual(labels, ["Поиск", "Загрузки", "Настройки"])
+
+    def test_no_player_left(self):
+        self.assertFalse(hasattr(self.window, "player"))
+        self.assertFalse(hasattr(self.window, "play"))
+
+    def test_downloads_tab_has_folder_button(self):
+        buttons = [
+            button
+            for button in self.window.stack.widget(1).findChildren(QPushButton)
+            if button.text() == "Открыть папку"
+        ]
+        self.assertEqual(len(buttons), 1)
+        with patch.object(QDesktopServices, "openUrl", return_value=True) as open_url:
+            self.window.open_folder()
+        self.assertTrue(open_url.called)
 
     def test_sources_become_checkboxes(self):
         checks = self.window.source_checks
@@ -84,6 +100,17 @@ class DownloadWindowTests(unittest.TestCase):
         self.assertEqual(self.window.table.item(0, 2).text(), "Radiohead")
         self.assertEqual(self.window.table.item(1, 1).text(), "")
         self.assertIn("2", self.window.search_status.text())
+
+    def test_select_all_checks_every_row(self):
+        with patch("muza.desktop.bridge.api", return_value={"data": FOUND}):
+            self.window.query.setText("radiohead")
+            self.window.do_search()
+        self.window.select_all()
+        for row in range(self.window.table.rowCount()):
+            self.assertEqual(
+                self.window.table.item(row, 0).checkState(),
+                Qt.Checked,
+            )
 
     def test_load_more_appends_tracks(self):
         page1 = {
