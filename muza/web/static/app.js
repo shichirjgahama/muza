@@ -61,6 +61,9 @@ async function loadProviders() {
   $("token").placeholder = data.has_token
     ? "VK_TOKEN задан, можно заменить"
     : "VK_TOKEN (только на эту сессию)";
+  $("yandexToken").placeholder = data.has_yandex_token
+    ? "YANDEX_TOKEN задан, можно заменить"
+    : "YANDEX_TOKEN (только на эту сессию)";
 }
 
 async function loadSettings() {
@@ -92,7 +95,7 @@ function updateExpandButtons() {
 }
 
 function describeSource() {
-  const label = { track: "трек", playlist: "плейлист", my: "моя музыка" };
+  const label = { track: "трек", album: "альбом", playlist: "плейлист", my: "моя музыка" };
   const kind = label[linkSource.kind] || linkSource.kind || "";
   const left = linkSource.total - linkSource.nextOffset;
   const shown = tracks.length === linkSource.total
@@ -457,6 +460,24 @@ async function saveToken() {
   }
 }
 
+async function saveYandexToken() {
+  const token = $("yandexToken").value.trim();
+  try {
+    const data = await api("/api/yandex-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    $("yandexToken").value = "";
+    await loadProviders();
+    $("jobStatus").textContent = data.has_token
+      ? `токен Яндекс Музыки применён (${data.lifetime})`
+      : "токен Яндекс Музыки очищен";
+  } catch (error) {
+    $("jobStatus").textContent = error.message;
+  }
+}
+
 // ------------------------------------------------------------ старт
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -476,6 +497,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("refreshHistory").addEventListener("click", loadHistory);
   $("probe").addEventListener("click", doProbe);
   $("saveToken").addEventListener("click", saveToken);
+  $("saveYandexToken").addEventListener("click", saveYandexToken);
 
   $("checkAll").addEventListener("change", (event) => {
     const checked = event.target.checked;

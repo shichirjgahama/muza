@@ -24,6 +24,21 @@
         <button id="probe" class="ghost">Проверить методы VK</button>
       </div>
 
+      <div class="row">
+        <input id="yandexToken" type="password" class="grow" placeholder="YANDEX_TOKEN или адрес из строки браузера" autocomplete="off">
+        <button id="saveYandexToken" class="ghost">Применить</button>
+      </div>
+
+      <details class="hint">
+        <summary>Где взять YANDEX_TOKEN</summary>
+        <p>
+          Откройте <code>oauth.yandex.ru/authorize?response_type=token&amp;client_id=23cabbbdc6cd418abb4b39c32c41195d</code>,
+          подтвердите доступ и скопируйте <code>access_token</code> из адреса.
+          Приложение не запрашивает логин и пароль. Загружается только обычный MP3,
+          30-секундные превью и зашифрованные файлы пропускаются.
+        </p>
+      </details>
+
       <details class="hint">
         <summary>Где взять VK_TOKEN</summary>
         <ol>
@@ -43,9 +58,9 @@
     </section>
 
     <section class="card">
-      <h2>Ссылка VK или плейлист</h2>
+      <h2>Ссылка VK или Яндекс Музыки</h2>
       <div class="row">
-        <input id="link" type="search" class="grow" placeholder="vk.ru/audio… или vk.ru/music/playlist/…">
+        <input id="link" type="search" class="grow" placeholder="vk.ru/audio…, music.yandex.ru/album/… или /track/…">
         <label class="muted">первых
           <input id="linkLimit" type="number" value="150" min="1" max="500">
         </label>

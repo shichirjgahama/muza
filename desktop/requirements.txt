@@ -1,5 +1,2 @@
-PySide6
-requests
-yt-dlp
-PySocks
-python-vlc
+PySide6>=6.6
+-e ..

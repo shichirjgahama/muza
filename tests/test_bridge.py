@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import unittest
 from unittest.mock import patch
 
@@ -46,10 +47,24 @@ class BridgeTests(unittest.TestCase):
         second = bridge._register(_track())
         self.assertEqual(first["id"], second["id"])
 
-    def test_track_endpoint_returns_preview(self):
-        item = bridge._register(_track())
-        result = bridge.api(f"/track/{item['id']}")
-        self.assertEqual(result["preview"], "https://cdn.example/song.mp3")
+    def test_yandex_collection_registers_tracks(self):
+        from types import SimpleNamespace
+
+        class Fake:
+            def __init__(self, settings):
+                pass
+
+            def resolve_collection(self, ident, limit=150):
+                return SimpleNamespace(
+                    tracks=[_track("yandex", "7")], total=1, title="OK Computer"
+                )
+
+        with patch("muza.providers.yandex.YandexProvider", Fake):
+            result = bridge.yandex_collection("https://music.yandex.ru/album/1")
+
+        self.assertEqual(result["title"], "OK Computer")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["data"][0]["artist"], "[yandex] void, BABY BOI")
 
     def test_unknown_track_is_not_ours(self):
         self.assertFalse(bridge.has({"id": "nope"}))
@@ -121,6 +136,11 @@ class BridgeTests(unittest.TestCase):
         self.assertIn("vk", names)
         self.assertNotIn("youtube", names)
         self.assertNotIn("jamendo", names)
+
+    def test_yandex_source_appears_with_token(self):
+        with patch.dict(os.environ, {"YANDEX_TOKEN": "y0_X"}):
+            names = {item["name"] for item in bridge.sources()}
+        self.assertIn("yandex", names)
 
     def test_vk_my_endpoint(self):
         class Fake:

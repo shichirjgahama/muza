@@ -10,7 +10,8 @@ except ImportError:
     def load_dotenv(*_args, **_kwargs) -> bool:
         return False
 
-from .vk_token import parse_safe
+from .vk_token import parse_safe as parse_vk_token
+from .yandex_token import parse_safe as parse_yandex_token
 
 load_dotenv()
 
@@ -51,7 +52,7 @@ class Settings:
     )
 
     vk_token: str = field(
-        default_factory=lambda: parse_safe(os.getenv("VK_TOKEN")).value
+        default_factory=lambda: parse_vk_token(os.getenv("VK_TOKEN")).value
     )
     vk_user_agent: str = field(
         default_factory=lambda: os.getenv(
@@ -62,4 +63,8 @@ class Settings:
     )
     vk_api_version: str = field(
         default_factory=lambda: os.getenv("VK_API_VERSION", "5.131")
+    )
+
+    yandex_token: str = field(
+        default_factory=lambda: parse_yandex_token(os.getenv("YANDEX_TOKEN")).value
     )

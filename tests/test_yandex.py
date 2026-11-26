@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+import unittest
+from unittest.mock import MagicMock
+
+from muza.config import Settings
+from muza.providers.yandex import (
+    OAUTH_URL,
+    YandexProvider,
+    _cover,
+    parse_link,
+)
+
+ITEM = {
+    "id": 12345678,
+    "title": "Karma Police",
+    "durationMs": 261000,
+    "position": 6,
+    "artists": [{"name": "Radiohead"}],
+    "albums": [
+        {
+            "title": "OK Computer",
+            "year": 1997,
+            "coverUri": "avatars.yandex.net/get-music-content/123/abc/%%",
+        }
+    ],
+}
+
+
+class FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self._payload = payload
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def json(self) -> dict:
+        return self._payload
+
+
+class LinkTests(unittest.TestCase):
+    def test_track_link(self):
+        self.assertEqual(
+            parse_link("https://music.yandex.ru/album/123/track/456"),
+            ("track", "456", ""),
+        )
+
+    def test_album_link(self):
+        self.assertEqual(
+            parse_link("https://music.yandex.ru/album/123"), ("album", "123", "")
+        )
+
+    def test_playlist_link(self):
+        self.assertEqual(
+            parse_link("https://music.yandex.ru/users/ivan/playlists/7"),
+            ("playlist", "7", "ivan"),
+        )
+
+    def test_not_a_yandex_link(self):
+        self.assertIsNone(parse_link("https://vk.com/audio1_2"))
+        self.assertIsNone(parse_link("просто запрос"))
+
+
+class CoverTests(unittest.TestCase):
+    def test_size_is_replaced(self):
+        self.assertEqual(
+            _cover("avatars.yandex.net/get-music-content/1/2/%%"),
+            "https://avatars.yandex.net/get-music-content/1/2/400x400",
+        )
+
+    def test_missing_cover(self):
+        self.assertIsNone(_cover(None))
+
+
+class AvailabilityTests(unittest.TestCase):
+    def test_without_token(self):
+        ok, reason = YandexProvider.is_available(Settings(yandex_token=""))
+        self.assertFalse(ok)
+        self.assertIn("YANDEX_TOKEN", reason)
+        self.assertIn(OAUTH_URL, reason)
+
+    def test_with_token(self):
+        ok, reason = YandexProvider.is_available(Settings(yandex_token="y0_X"))
+        self.assertTrue(ok)
+        self.assertEqual(reason, "")
+
+
+class TrackMappingTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = YandexProvider(Settings(yandex_token="y0_X"))
+
+    def test_metadata_is_copied(self):
+        track = self.provider._to_track(ITEM)
+        self.assertEqual(track.provider, "yandex")
+        self.assertEqual(track.provider_id, "12345678")
+        self.assertEqual(track.key, "yandex:12345678")
+        self.assertEqual(track.title, "Karma Police")
+        self.assertEqual(track.artist, "Radiohead")
+        self.assertEqual(track.album, "OK Computer")
+        self.assertEqual(track.year, 1997)
+        self.assertEqual(track.duration, 261)
+        self.assertEqual(track.track_number, 6)
+        self.assertEqual(track.ext, "mp3")
+
+    def test_trackshort_is_unwrapped(self):
+        short = {"id": "1", "track": ITEM}
+        track = self.provider._to_track(short)
+        self.assertEqual(track.title, "Karma Police")
+
+    def test_unknown_title(self):
+        track = self.provider._to_track({"id": 1})
+        self.assertEqual(track.title, "Без названия")
+        self.assertEqual(track.artist, "Unknown artist")
+
+
+class SearchTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = YandexProvider(Settings(yandex_token="y0_X"))
+
+    def test_search_uses_text_parameter_and_attaches_url(self):
+        self.provider._get = MagicMock(
+            return_value={"result": {"tracks": {"results": [ITEM]}}}
+        )
+        self.provider.download_url = MagicMock(return_value="https://cdn/x.mp3")
+
+        tracks = self.provider.search("radiohead", limit=5)
+
+        self.provider._get.assert_called_once_with(
+            "/search", {"text": "radiohead", "type": "track", "page": 0}
+        )
+        self.assertEqual(len(tracks), 1)
+        self.assertEqual(tracks[0].stream_url, "https://cdn/x.mp3")
+
+    def test_track_without_download_url_is_dropped(self):
+        from muza.core.provider import ProviderError
+
+        self.provider._get = MagicMock(
+            return_value={"result": {"tracks": {"results": [ITEM]}}}
+        )
+        self.provider.download_url = MagicMock(side_effect=ProviderError("нет"))
+        self.assertEqual(self.provider.search("radiohead"), [])
+
+
+class FileInfoTests(unittest.TestCase):
+    def setUp(self):
+        self.provider = YandexProvider(Settings(yandex_token="y0_X"))
+
+    def test_plain_mp3_url_is_returned(self):
+        payload = {"downloadInfo": {"codec": "mp3", "urls": ["https://cdn/x.mp3"]}}
+        self.provider._session.get = MagicMock(return_value=FakeResponse(payload))
+        self.assertEqual(
+            self.provider._file_info_url("1"), "https://cdn/x.mp3"
+        )
+
+    def test_encrypted_file_is_skipped(self):
+        payload = {
+            "downloadInfo": {
+                "codec": "mp3",
+                "key": "secret",
+                "urls": ["https://cdn/x.mp3"],
+            }
+        }
+        self.provider._session.get = MagicMock(return_value=FakeResponse(payload))
+        self.assertIsNone(self.provider._file_info_url("1"))
+
+    def test_other_codec_is_skipped(self):
+        payload = {"downloadInfo": {"codec": "flac", "urls": ["https://cdn/x.flac"]}}
+        self.provider._session.get = MagicMock(return_value=FakeResponse(payload))
+        self.assertIsNone(self.provider._file_info_url("1"))
+
+    def test_request_contains_signature(self):
+        payload = {"downloadInfo": {"codec": "mp3", "urls": ["https://cdn/x.mp3"]}}
+        get = MagicMock(return_value=FakeResponse(payload))
+        self.provider._session.get = get
+        self.provider._file_info_url("42")
+
+        params = get.call_args.kwargs["params"]
+        self.assertEqual(params["trackId"], "42")
+        self.assertEqual(params["codecs"], "mp3")
+        self.assertEqual(params["transports"], "encraw")
+        self.assertTrue(params["sign"])
+        self.assertNotIn("=", params["sign"])
+
+
+if __name__ == "__main__":
+    unittest.main()

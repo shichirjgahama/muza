@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import threading
 import zlib
-import zlib
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -140,6 +139,23 @@ def register_raw(raw: dict) -> dict:
     }
 
 
+def yandex_collection(ident: str, limit: int = 150) -> dict:
+
+    from ..providers.yandex import YandexProvider
+
+    try:
+        settings = _settings()
+        resolved = YandexProvider(settings).resolve_collection(ident, limit=limit)
+        return {
+            "data": [_register(track) for track in resolved.tracks],
+            "total": resolved.total,
+            "title": resolved.title,
+            "error": None,
+        }
+    except Exception as exc:
+        return {"data": [], "total": 0, "error": str(exc)}
+
+
 def sources() -> list[dict]:
 
     settings = _settings()
@@ -235,12 +251,6 @@ def api(path: str, **params: Any) -> dict:
             raw = [item.strip() for item in raw.split(",") if item.strip()]
         return _search(str(params.get("q", "")), int(params.get("limit", 30)), raw)
 
-    if path.startswith("/track/") and path.count("/") == 2:
-        ident = path.rsplit("/", 1)[1]
-        track = TRACKS.get(ident)
-        if track is not None:
-            return {"preview": track.stream_url or "", "title": track.title}
-
     return _deezer(path, **params)
 
 
@@ -263,24 +273,21 @@ def download_track(track_dict: dict, out_dir: Path) -> Path:
     history = History(settings.db_path)
     try:
         result = Downloader(settings, history).download([track], out_dir=out_dir)[0]
+        if not result.ok or result.path is None:
+            raise RuntimeError(result.error or "не удалось скачать трек")
+
+        name = f"{sanitize(track.artist)} - {sanitize(track.title)}"
+        target = out_dir / f"{name}{result.path.suffix}"
+        if target.exists() and target != result.path:
+            target = out_dir / f"{name} ({track_dict['id']}){result.path.suffix}"
+        if result.path != target:
+            result.path.replace(target)
+
+        history.mark(track, "done", target)
     finally:
         history.close()
 
-    if not result.ok or result.path is None:
-        raise RuntimeError(result.error or "не удалось скачать трек")
-
-    name = f"{sanitize(track.artist)} - {sanitize(track.title)}"
-    target = out_dir / f"{name}{result.path.suffix}"
-    if target.exists() and target != result.path:
-        target = out_dir / f"{name} ({track_dict['id']}){result.path.suffix}"
-    if result.path != target:
-        result.path.replace(target)
     return target
-
-
-def play_url(track_dict: dict, cache_dir: Path) -> str:
-
-    return download_track(track_dict, cache_dir).as_uri()
 
 
 def clear() -> None:

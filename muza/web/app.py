@@ -21,6 +21,8 @@ from ..probe import run_checks
 from ..storage.db import History
 from ..vk_links import parse as parse_link
 from ..vk_token import VkTokenError, parse as parse_vk_token
+from ..yandex_token import YandexTokenError, parse as parse_yandex_token
+from ..providers.yandex import parse_link as parse_yandex_link
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -67,11 +69,15 @@ class State:
         self.tracks: dict[str, Track] = {}
         self.jobs: dict[str, Job] = {}
         self.token_override: str | None = None
+        self.yandex_token_override: str | None = None
 
     def effective_settings(self) -> Settings:
+        settings = self.settings
         if self.token_override:
-            return replace(self.settings, vk_token=self.token_override)
-        return self.settings
+            settings = replace(settings, vk_token=self.token_override)
+        if self.yandex_token_override:
+            settings = replace(settings, yandex_token=self.yandex_token_override)
+        return settings
 
 
 class DownloadRequest(BaseModel):
@@ -155,7 +161,8 @@ def create_app() -> FastAPI:
             providers.append(
                 {"name": name, "title": cls.title, "available": ok, "reason": reason}
             )
-        return {"providers": providers, "has_token": bool(settings.vk_token)}
+        return {"providers": providers, "has_token": bool(settings.vk_token),
+                "has_yandex_token": bool(settings.yandex_token)}
 
     @app.get("/api/settings")
     def settings_info() -> dict:
@@ -165,6 +172,7 @@ def create_app() -> FastAPI:
             "template": settings.template,
             "workers": settings.workers,
             "has_token": bool(settings.vk_token),
+            "has_yandex_token": bool(settings.yandex_token),
             "api_version": settings.vk_api_version,
 
             "started_at": state.started_at.isoformat(timespec="seconds"),
@@ -173,12 +181,16 @@ def create_app() -> FastAPI:
     def resolve_response(url: str, limit: int, offset: int) -> dict:
 
         settings = state.effective_settings()
-        provider = create_provider("vk", settings)
-        ref = parse_link(url)
-        if ref is None:
-            raise ProviderError(f"Это не похоже на ссылку VK: {url}")
+        if parse_yandex_link(url) is not None:
+            provider = create_provider("yandex", settings)
+            resolved = provider.resolve_collection(url, limit=limit, offset=offset)
+        else:
+            provider = create_provider("vk", settings)
+            ref = parse_link(url)
+            if ref is None:
+                raise ProviderError(f"Это не похоже на ссылку VK: {url}")
+            resolved = provider.resolve_ref(ref, limit=limit, offset=offset)
 
-        resolved = provider.resolve_ref(ref, limit=limit, offset=offset)
         with state.lock:
             for track in resolved.tracks:
                 state.tracks[track.key] = track
@@ -218,6 +230,12 @@ def create_app() -> FastAPI:
             names = sorted(available_providers())
 
         limit = max(1, min(limit, 50))
+
+        if parse_yandex_link(q) is not None and (not names or "yandex" in names):
+            try:
+                return resolve_response(q, max(limit, 100), 0)
+            except ProviderError as exc:
+                return {"tracks": [], "errors": [str(exc)]}
 
         if parse_link(q) is not None and (not names or "vk" in names):
             try:
@@ -330,5 +348,15 @@ def create_app() -> FastAPI:
             "user_id": token.user_id,
             "lifetime": token.lifetime,
         }
+
+    @app.post("/api/yandex-token")
+    def set_yandex_token(request: TokenRequest) -> dict:
+        try:
+            token = parse_yandex_token(request.token)
+        except YandexTokenError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        state.yandex_token_override = token.value or None
+        return {"has_token": bool(token.value), "lifetime": token.lifetime}
 
     return app

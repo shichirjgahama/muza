@@ -1,5 +1,5 @@
 from ..core.provider import available_providers, create_provider
-from . import archive, audius, deezer, jamendo, vk, youtube
+from . import archive, audius, deezer, jamendo, vk, yandex, youtube
 
 __all__ = [
     "archive",
@@ -7,6 +7,7 @@ __all__ = [
     "deezer",
     "jamendo",
     "vk",
+    "yandex",
     "youtube",
     "available_providers",
     "create_provider",

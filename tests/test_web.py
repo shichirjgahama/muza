@@ -53,6 +53,7 @@ class RoutesTests(unittest.TestCase):
             "/api/history",
             "/api/probe",
             "/api/token",
+            "/api/yandex-token",
         ):
             self.assertIn(expected, paths)
 
@@ -67,6 +68,7 @@ class RoutesTests(unittest.TestCase):
         self.assertIn('id="loadAll"', html)
         self.assertIn('id="loadMore"', html)
         self.assertIn('id="stopLoad"', html)
+        self.assertIn('id="yandexToken"', html)
 
 
 if __name__ == "__main__":

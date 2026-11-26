@@ -37,7 +37,7 @@ def _setup_console() -> None:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="muza",
-        description="Агрегатор музыки: поиск и загрузка с разных источников.",
+        description="Загрузчик музыки: поиск и сохранение файлов с разных источников.",
     )
     parser.add_argument("--version", action="version", version=f"muza {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -82,6 +82,17 @@ def _build_parser() -> argparse.ArgumentParser:
             "--list-only", action="store_true", help="только показать, не скачивать"
         )
 
+    yandex = sub.add_parser("yandex", help="Яндекс Музыка: ссылка или поиск через свой токен")
+    yandex.add_argument("target", help="ссылка на трек, альбом, плейлист или запрос")
+    yandex.add_argument("-n", "--limit", type=int, default=50, help="сколько треков взять")
+    yandex.add_argument("-o", "--out", type=Path, help="папка для загрузки")
+    yandex.add_argument("-y", "--yes", action="store_true", help="скачать всё без вопросов")
+    yandex.add_argument("--force", action="store_true", help="перекачать уже скачанное")
+    yandex.add_argument("--json", action="store_true", help="вывод в JSON Lines")
+    yandex.add_argument(
+        "--list-only", action="store_true", help="только показать, не скачивать"
+    )
+
     web = sub.add_parser("web", help="локальная веб-панель для тестирования")
     web.add_argument("--host", default="127.0.0.1", help="адрес (по умолчанию только локально)")
     web.add_argument("--port", type=int, default=8000)
@@ -90,7 +101,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--reload", action="store_true", help="перезапускать сервер при изменении кода"
     )
 
-    sub.add_parser("desktop", help="десктопный плеер на PySide6")
+    sub.add_parser("desktop", help="десктопный менеджер загрузок на PySide6")
 
     return parser
 
@@ -113,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_history(settings, console, args)
         if args.command == "vk":
             return _cmd_vk(settings, console, args)
+        if args.command == "yandex":
+            return _cmd_yandex(settings, console, args)
         if args.command == "web":
             return _cmd_web(console, args)
         if args.command == "desktop":
@@ -192,6 +205,31 @@ def _cmd_vk(settings: Settings, console: Console, args: argparse.Namespace) -> i
         return 0
 
     return _run_download(console, settings, args, resolved.tracks)
+
+
+def _cmd_yandex(settings: Settings, console: Console, args: argparse.Namespace) -> int:
+
+    from .providers.yandex import parse_link as parse_yandex_link
+
+    provider = create_provider("yandex", settings)
+    if parse_yandex_link(args.target) is None:
+        tracks = provider.search(args.target, limit=args.limit)
+        console.print(f"[dim]Яндекс Музыка · поиск: {len(tracks)} треков[/]")
+    else:
+        resolved = provider.resolve_collection(args.target, limit=args.limit)
+        tracks = resolved.tracks
+        console.print(
+            f"[dim]Яндекс Музыка · {resolved.kind} «{resolved.title or '-'}»: "
+            f"показано {len(tracks)} из {resolved.total}[/]"
+        )
+
+    if not tracks:
+        console.print("[yellow]Ничего не найдено[/]")
+        return 0
+    if args.list_only:
+        _print_tracks(console, tracks)
+        return 0
+    return _run_download(console, settings, args, tracks)
 
 
 def _run_download(
