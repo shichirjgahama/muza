@@ -34,6 +34,8 @@ RESERVED = {
     "following",
     "comments",
 }
+HYDRATE_BATCH = 50
+
 BITRATE = re.compile(r"(\d+)k", re.I)
 COVER_VARIANT = re.compile(
     r"-(?:large|t\d+x\d+|crop|tiny|mini|small|badge)(?=\.)", re.I
@@ -148,7 +150,7 @@ class SoundCloudProvider(Provider):
                 raise ProviderError(str(exc)) from exc
         return self._client_id
 
-    def _get(self, path: str, params: dict | None = None) -> dict:
+    def _json(self, path: str, params: dict | None = None):
         query = dict(params or {})
         query.setdefault("client_id", self.client_id)
         try:
@@ -156,9 +158,12 @@ class SoundCloudProvider(Provider):
                 API + path, params=query, timeout=self.settings.timeout
             )
             response.raise_for_status()
-            payload = response.json()
+            return response.json()
         except (requests.RequestException, ValueError) as exc:
             raise ProviderError(f"SoundCloud {path}: {exc}") from exc
+
+    def _get(self, path: str, params: dict | None = None) -> dict:
+        payload = self._json(path, params)
         if not isinstance(payload, dict):
             raise ProviderError(f"SoundCloud {path}: неожиданный ответ")
         return payload
@@ -181,6 +186,38 @@ class SoundCloudProvider(Provider):
             {"client_id": self.client_id, "track_authorization": authorization}
         )
         return f"{base}{separator}{query}"
+
+    @staticmethod
+    def _is_full(item: dict) -> bool:
+
+        return bool(item.get("track_authorization")) and isinstance(
+            item.get("media"), dict
+        )
+
+    def _hydrate(self, items: list[dict]) -> dict[str, dict]:
+
+        ids = [
+            str(item["id"])
+            for item in items
+            if item.get("id") and not self._is_full(item)
+        ]
+        result: dict[str, dict] = {}
+        for start in range(0, len(ids), HYDRATE_BATCH):
+            batch = ids[start : start + HYDRATE_BATCH]
+            try:
+                payload = self._json("/tracks", {"ids": ",".join(batch)})
+            except ProviderError:
+
+                continue
+            values = (
+                payload
+                if isinstance(payload, list)
+                else (payload.get("collection") or [] if isinstance(payload, dict) else [])
+            )
+            for item in values:
+                if isinstance(item, dict) and item.get("id"):
+                    result[str(item["id"])] = item
+        return result
 
     def _to_track(self, item: dict) -> Track:
         user = item.get("user") if isinstance(item.get("user"), dict) else {}
@@ -272,6 +309,8 @@ class SoundCloudProvider(Provider):
             if isinstance(item, dict) and item.get("id")
         ]
         page = items[offset : offset + max(1, limit)]
+        hydrated = self._hydrate(page)
+        page = [hydrated.get(str(item.get("id")), item) for item in page]
         tracks = [self._to_track(item) for item in page]
         return Resolved(
             "playlist",

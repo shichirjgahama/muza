@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from muza import soundcloud_client
 from muza.config import Settings
+from muza.core.provider import ProviderError
 from muza.downloader import Downloader
 from muza.providers.soundcloud import (
     SoundCloudProvider,
@@ -220,6 +221,39 @@ class SearchTests(unittest.TestCase):
 
 
 class CollectionTests(unittest.TestCase):
+    def test_stub_tracks_are_hydrated(self):
+        instance = provider()
+        stub = {"id": 5, "kind": "track", "policy": "ALLOW"}
+        full = {**ITEM, "id": 5, "title": "Hydrated"}
+        instance._get = MagicMock(
+            return_value={"kind": "playlist", "title": "Mix", "tracks": [stub]}
+        )
+        instance._json = MagicMock(return_value=[full])
+
+        resolved = instance.resolve_collection(
+            "https://soundcloud.com/user/sets/mix", limit=3
+        )
+
+        instance._json.assert_called_once_with("/tracks", {"ids": "5"})
+        self.assertEqual(resolved.tracks[0].title, "Hydrated")
+        self.assertTrue(resolved.tracks[0].is_hls)
+
+    def test_hydration_failure_keeps_stub(self):
+        instance = provider()
+        stub = {"id": 5, "kind": "track", "policy": "ALLOW"}
+        instance._get = MagicMock(
+            return_value={"kind": "playlist", "title": "Mix", "tracks": [stub]}
+        )
+        instance._json = MagicMock(side_effect=ProviderError("network"))
+
+        resolved = instance.resolve_collection(
+            "https://soundcloud.com/user/sets/mix", limit=3
+        )
+
+        self.assertEqual(len(resolved.tracks), 1)
+        self.assertEqual(resolved.tracks[0].title, "Без названия")
+        self.assertIsNone(resolved.tracks[0].stream_url)
+
     def test_set_is_paginated(self):
         instance = provider()
         instance._get = MagicMock(
