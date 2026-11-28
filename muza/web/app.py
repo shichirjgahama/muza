@@ -22,6 +22,7 @@ from ..storage.db import History
 from ..vk_links import parse as parse_link
 from ..vk_token import VkTokenError, parse as parse_vk_token
 from ..yandex_token import YandexTokenError, parse as parse_yandex_token
+from ..providers.soundcloud import parse_link as parse_soundcloud_link
 from ..providers.yandex import parse_link as parse_yandex_link
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -181,7 +182,10 @@ def create_app() -> FastAPI:
     def resolve_response(url: str, limit: int, offset: int) -> dict:
 
         settings = state.effective_settings()
-        if parse_yandex_link(url) is not None:
+        if parse_soundcloud_link(url) is not None:
+            provider = create_provider("soundcloud", settings)
+            resolved = provider.resolve_collection(url, limit=limit, offset=offset)
+        elif parse_yandex_link(url) is not None:
             provider = create_provider("yandex", settings)
             resolved = provider.resolve_collection(url, limit=limit, offset=offset)
         else:
@@ -230,6 +234,14 @@ def create_app() -> FastAPI:
             names = sorted(available_providers())
 
         limit = max(1, min(limit, 50))
+
+        if parse_soundcloud_link(q) is not None and (
+            not names or "soundcloud" in names
+        ):
+            try:
+                return resolve_response(q, max(limit, 100), 0)
+            except ProviderError as exc:
+                return {"tracks": [], "errors": [str(exc)]}
 
         if parse_yandex_link(q) is not None and (not names or "yandex" in names):
             try:

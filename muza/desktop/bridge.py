@@ -16,6 +16,7 @@ from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
 from ..storage.db import History
 from ..vk_links import parse as parse_link
+from ..providers.soundcloud import parse_link as parse_soundcloud_link
 from ..providers.yandex import parse_link as parse_yandex_link
 
 DEEZER_API = "https://api.deezer.com"
@@ -91,6 +92,24 @@ def _search(
                 "total": result["total"],
             },
         }
+
+    if parse_soundcloud_link(query) is not None and "soundcloud" in names:
+        try:
+            provider = create_provider("soundcloud", _settings())
+            resolved = provider.resolve_collection(query, limit=limit, offset=offset)
+            return {
+                "data": [_register(track) for track in resolved.tracks],
+                "total": resolved.total,
+                "next_offset": resolved.next_offset,
+                "collection": {
+                    "title": resolved.title or "Без названия",
+                    "kind": resolved.kind,
+                    "provider": "soundcloud",
+                    "total": resolved.total,
+                },
+            }
+        except ProviderError as exc:
+            return {"data": [], "total": 0, "error": str(exc)}
 
     ref = parse_link(query)
     if ref is not None and "vk" in names and "vk" in available_providers():

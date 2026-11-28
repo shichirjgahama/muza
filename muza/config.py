@@ -68,3 +68,7 @@ class Settings:
     yandex_token: str = field(
         default_factory=lambda: parse_yandex_token(os.getenv("YANDEX_TOKEN")).value
     )
+
+    soundcloud_client_id: str = field(
+        default_factory=lambda: os.getenv("MUZA_SOUNDCLOUD_CLIENT_ID", "").strip()
+    )

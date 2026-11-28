@@ -20,6 +20,8 @@ class Track:
     page_url: str | None = None
     ext: str = "mp3"
 
+    is_hls: bool = False
+
     @property
     def key(self) -> str:
 

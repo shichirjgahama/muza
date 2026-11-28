@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -190,7 +191,20 @@ def load(
     if depth > MAX_PLAYLIST_DEPTH:
         raise HlsError("слишком глубокая вложенность плейлистов")
 
-    playlist = parse_media_playlist(_text(session, url, timeout), url)
+    text = _text(session, url, timeout)
+    stripped = text.lstrip()
+
+    if stripped.startswith("{"):
+        try:
+            payload = json.loads(stripped)
+        except ValueError as exc:
+            raise HlsError(f"некорректный JSON-локатор плейлиста: {exc}") from exc
+        media_url = payload.get("url") if isinstance(payload, dict) else None
+        if not media_url:
+            raise HlsError("в JSON-ответе нет ссылки на плейлист")
+        return load(str(media_url), session, timeout, depth + 1)
+
+    playlist = parse_media_playlist(text, url)
 
     if playlist.variants:
         best_url = max(playlist.variants, key=lambda item: item[0])[1]

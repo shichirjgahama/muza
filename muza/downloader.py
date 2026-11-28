@@ -9,6 +9,7 @@ from typing import Callable
 import requests
 
 from .audio import hls
+from .audio.mp4 import set_duration
 from .audio.paths import build_path
 from .audio.tags import TagWriteError, write_tags
 from .config import Settings
@@ -136,7 +137,7 @@ class Downloader:
         if not track.stream_url:
             raise PermanentError("провайдер не вернул ссылку на поток")
 
-        if hls.is_hls(track.stream_url):
+        if track.is_hls or hls.is_hls(track.stream_url):
             return self._attempt_hls(track, root, force)
 
         try:
@@ -218,6 +219,9 @@ class Downloader:
         if temp.stat().st_size == 0:
             temp.unlink(missing_ok=True)
             raise RuntimeError("HLS: не удалось получить ни одного сегмента")
+
+        if playlist.is_fmp4 and track.duration:
+            set_duration(temp, track.duration)
 
         temp.replace(path)
 

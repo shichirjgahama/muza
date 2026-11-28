@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from muza.audio import hls
 
@@ -102,6 +103,28 @@ class IsHlsTests(unittest.TestCase):
     def test_detects_m3u8(self):
         self.assertTrue(hls.is_hls("https://vk.com/audio/x/index.m3u8?extra=1"))
         self.assertFalse(hls.is_hls("https://cdn.example/song.mp3"))
+
+
+class JsonLocatorTests(unittest.TestCase):
+    def test_json_locator_is_followed(self):
+        calls = []
+
+        def fake_text(session, url, timeout):
+            calls.append(url)
+            if len(calls) == 1:
+                return '{"url": "https://cdn.example/real/index.m3u8"}'
+            return MEDIA
+
+        with patch.object(hls, "_text", side_effect=fake_text):
+            playlist = hls.load("https://api.example/media/stream/hls", None)
+
+        self.assertEqual(calls[1], "https://cdn.example/real/index.m3u8")
+        self.assertEqual(len(playlist.segments), 2)
+
+    def test_json_without_url_is_rejected(self):
+        with patch.object(hls, "_text", return_value="{}"):
+            with self.assertRaises(hls.HlsError):
+                hls.load("https://api.example/media/stream/hls", None)
 
 
 @unittest.skipUnless(hls.Cipher, "нужен пакет cryptography")
