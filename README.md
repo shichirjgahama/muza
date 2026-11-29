@@ -129,11 +129,24 @@ python -m muza desktop                     # окно приложения
 | `VK_API_VERSION` | `5.131` | версия VK API |
 | `YANDEX_TOKEN` |, | свой OAuth-токен Яндекс Музыки |
 | `MUZA_SOUNDCLOUD_CLIENT_ID` |, | свой client_id SoundCloud (иначе находится сам) |
+| `MUZA_LOG_DIR` | `~/.muza/logs` | каталог журнала `application.log` |
+| `MUZA_LOG_LEVEL` | `INFO` | минимальный уровень: DEBUG, INFO, WARNING, ERROR |
 | `MUZA_YOUTUBE_ENABLED` | `0` | включить необязательный источник YouTube |
 | `MUZA_YOUTUBE_COOKIES` |, | браузер для локальных кук yt-dlp (`chrome`, `edge`, ...) |
 
 Доступные подстановки в шаблоне: `{artist}`, `{album}`, `{title}`,
 `{track}`, `{disc}`, `{year}`.
+
+## Журнал
+
+CLI, веб-панель и desktop пишут в один файл `~/.muza/logs/application.log`.
+Формат строки: дата и время, уровень, имя модуля, событие. Файл
+ограничен 1 МБ и хранит три резервные копии. Уровень задаётся
+переменной `MUZA_LOG_LEVEL`.
+
+Перед записью значения токенов, паролей, `client_id` и заголовка
+`Authorization` заменяются на `***`. Журнал не содержит секретов и
+может прикладываться к отчёту.
 
 ## Архитектура
 
@@ -166,6 +179,7 @@ muza/
   vk_token.py     # разбор токена из адреса или .env
   yandex_token.py # разбор OAuth-токена Яндекса
   soundcloud_client.py # поиск и кэш client_id SoundCloud
+  logging_setup.py # единый журнал и маскирование секретов
   downloader.py   # очередь, ретраи, докачка
   probe.py        # проверка методов VK API
   cli.py          # argparse + rich

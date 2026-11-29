@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -34,6 +35,8 @@ CONTENT_TYPE_EXT = {
 
 CHUNK_SIZE = 64 * 1024
 PERMANENT_CODES = {401, 403, 404, 410}
+
+logger = logging.getLogger(__name__)
 
 
 class PermanentError(RuntimeError):
@@ -83,9 +86,22 @@ class Downloader:
             pending.append(track)
 
         if not pending:
+            logger.info(
+                "queue finished: total=%d saved=0 exists=%d failed=0",
+                len(results),
+                len(results),
+            )
             return results
 
         workers = max(1, self.settings.workers)
+        logger.info(
+            "queue started: total=%d pending=%d workers=%d root=%s force=%s",
+            len(tracks),
+            len(pending),
+            workers,
+            root,
+            force,
+        )
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {}
             for track in pending:
@@ -101,6 +117,13 @@ class Downloader:
                 if on_done:
                     on_done(result)
 
+        logger.info(
+            "queue finished: total=%d saved=%d exists=%d failed=%d",
+            len(results),
+            sum(1 for item in results if item.status == "saved"),
+            sum(1 for item in results if item.status == "exists"),
+            sum(1 for item in results if item.status == "failed"),
+        )
         return results
 
     def _with_retries(
@@ -118,12 +141,32 @@ class Downloader:
                 return self._attempt(track, root, force, on_progress)
             except PermanentError as exc:
                 last_error = str(exc)
+                logger.warning(
+                    "download rejected: provider=%s id=%s error=%s",
+                    track.provider,
+                    track.provider_id,
+                    last_error,
+                )
                 break
             except Exception as exc:
                 last_error = str(exc)
+                logger.warning(
+                    "download attempt failed: provider=%s id=%s attempt=%d/%d error=%s",
+                    track.provider,
+                    track.provider_id,
+                    attempt,
+                    attempts,
+                    last_error,
+                )
                 if attempt < attempts:
                     time.sleep(min(2**attempt, 10))
 
+        logger.error(
+            "download failed: provider=%s id=%s error=%s",
+            track.provider,
+            track.provider_id,
+            last_error,
+        )
         self.history.mark(track, "failed", error=last_error)
         return DownloadResult(track, "failed", error=last_error)
 
@@ -164,6 +207,7 @@ class Downloader:
             downloaded = 0
 
             if path.exists() and not force:
+                logger.debug("file already exists: path=%s", path)
                 self.history.mark(track, "done", path)
                 return DownloadResult(track, "exists", path)
 
@@ -191,10 +235,17 @@ class Downloader:
         cover = self._fetch_cover(track.cover_url)
         try:
             write_tags(path, track, cover)
-        except TagWriteError:
+        except TagWriteError as exc:
 
-            pass
+            logger.warning("tags not written: path=%s error=%s", path, exc)
 
+        logger.info(
+            "track saved: provider=%s id=%s bytes=%d path=%s",
+            track.provider,
+            track.provider_id,
+            path.stat().st_size,
+            path,
+        )
         self.history.mark(track, "done", path)
         return DownloadResult(track, "saved", path)
 
@@ -205,11 +256,18 @@ class Downloader:
         path = build_path(root, track, self.settings.template, ext)
 
         if path.exists() and not force:
+            logger.debug("file already exists: path=%s", path)
             self.history.mark(track, "done", path)
             return DownloadResult(track, "exists", path)
 
         path.parent.mkdir(parents=True, exist_ok=True)
         temp = path.with_name(f"{path.name}.part")
+        logger.debug(
+            "hls download: segments=%d fmp4=%s path=%s",
+            len(playlist.segments),
+            playlist.is_fmp4,
+            path,
+        )
         try:
             hls.download(playlist, temp, self.session, self.settings.timeout)
         except Exception:
@@ -229,9 +287,16 @@ class Downloader:
             cover = self._fetch_cover(track.cover_url)
             try:
                 write_tags(path, track, cover)
-            except TagWriteError:
-                pass
+            except TagWriteError as exc:
+                logger.warning("tags not written: path=%s error=%s", path, exc)
 
+        logger.info(
+            "track saved: provider=%s id=%s bytes=%d path=%s",
+            track.provider,
+            track.provider_id,
+            path.stat().st_size,
+            path,
+        )
         self.history.mark(track, "done", path)
         return DownloadResult(track, "saved", path)
 

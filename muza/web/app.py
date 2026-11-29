@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 import time
 import uuid
@@ -17,6 +18,7 @@ from ..config import Settings
 from ..core.models import Track
 from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
+from ..logging_setup import setup_logging
 from ..probe import run_checks
 from ..storage.db import History
 from ..vk_links import parse as parse_link
@@ -29,6 +31,8 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 
 MAX_RESOLVE = 500
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -109,6 +113,7 @@ def _run_job(
     force: bool,
 ) -> None:
     settings = state.effective_settings()
+    logger.info("web download started: job=%s tracks=%d", job.id, len(tracks))
     history = History(settings.db_path)
     downloader = Downloader(settings, history)
     items = {item.key: item for item in job.items}
@@ -132,6 +137,7 @@ def _run_job(
             tracks, out_dir=out_dir, force=force, on_start=on_start, on_done=on_done
         )
     except Exception as exc:
+        logger.exception("web download failed: job=%s", job.id)
         with state.lock:
             for item in job.items:
                 if item.status in {"pending", "running"}:
@@ -141,11 +147,20 @@ def _run_job(
         history.close()
         with state.lock:
             job.finished = True
+        failed = sum(1 for item in job.items if item.status == "failed")
+        logger.info(
+            "web download finished: job=%s total=%d failed=%d",
+            job.id,
+            len(job.items),
+            failed,
+        )
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="muza", description="Панель тестирования провайдеров")
     state = State()
+    setup_logging(state.settings, component="web")
+    logger.info("web panel created: music_dir=%s", state.settings.music_dir)
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -199,6 +214,13 @@ def create_app() -> FastAPI:
             for track in resolved.tracks:
                 state.tracks[track.key] = track
 
+        logger.info(
+            "link resolved: kind=%s title=%r total=%d page=%d",
+            resolved.kind,
+            resolved.title,
+            resolved.total,
+            len(resolved.tracks),
+        )
         return {
             "kind": resolved.kind,
             "title": resolved.title,
@@ -215,6 +237,7 @@ def create_app() -> FastAPI:
                 url, max(1, min(limit, MAX_RESOLVE)), max(0, offset)
             )
         except ProviderError as exc:
+            logger.warning("link resolve failed: url=%s error=%s", url, exc)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/my-music")
@@ -271,6 +294,13 @@ def create_app() -> FastAPI:
             for track in found:
                 state.tracks[track.key] = track
 
+        logger.info(
+            "web search: query=%r providers=%s results=%d errors=%d",
+            q,
+            ",".join(names),
+            len(found),
+            len(errors),
+        )
         return {
             "tracks": [_track_json(track) for track in found],
             "errors": errors,
@@ -299,6 +329,13 @@ def create_app() -> FastAPI:
         with state.lock:
             state.jobs[job.id] = job
 
+        logger.info(
+            "web download requested: job=%s tracks=%d force=%s out=%s",
+            job.id,
+            len(tracks),
+            request.force,
+            request.out,
+        )
         out_dir = Path(request.out) if request.out else None
         threading.Thread(
             target=_run_job,

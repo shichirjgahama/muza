@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import logging
 import struct
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 SCAN_LIMIT = 2 * 1024 * 1024
@@ -91,6 +94,8 @@ def set_duration(path: Path, seconds: int | None) -> bool:
         return False
     try:
         Path(path).write_bytes(data)
-    except OSError:
+    except OSError as exc:
+        logger.warning("mp4 duration not written: path=%s error=%s", path, exc)
         return False
+    logger.debug("mp4 duration patched: path=%s seconds=%d", path, seconds)
     return True

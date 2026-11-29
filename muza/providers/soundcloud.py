@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from urllib.parse import urlencode
@@ -9,6 +10,8 @@ import requests
 from ..core.models import Track
 from ..core.provider import Provider, ProviderError, register
 from ..soundcloud_client import ClientIdError, discover
+
+logger = logging.getLogger(__name__)
 
 API = "https://api-v2.soundcloud.com"
 USER_AGENT = (
@@ -206,8 +209,11 @@ class SoundCloudProvider(Provider):
             batch = ids[start : start + HYDRATE_BATCH]
             try:
                 payload = self._json("/tracks", {"ids": ",".join(batch)})
-            except ProviderError:
+            except ProviderError as exc:
 
+                logger.warning(
+                    "soundcloud hydration failed: batch=%d error=%s", len(batch), exc
+                )
                 continue
             values = (
                 payload
@@ -253,6 +259,13 @@ class SoundCloudProvider(Provider):
         )
         track.stream_url = self._stream_url(item)
         track.is_hls = bool(track.stream_url)
+        if not track.stream_url:
+            logger.debug(
+                "soundcloud track without stream: id=%s policy=%s streamable=%s",
+                track.provider_id,
+                item.get("policy"),
+                item.get("streamable"),
+            )
         return track
 
     def search(self, query: str, limit: int = 10) -> list[Track]:
@@ -272,6 +285,9 @@ class SoundCloudProvider(Provider):
             if not isinstance(item, dict) or not item.get("id"):
                 continue
             tracks.append(self._to_track(item))
+        logger.info(
+            "soundcloud search: query=%r limit=%d results=%d", query, limit, len(tracks)
+        )
         return tracks
 
     def resolve(self, url: str) -> Track | None:
@@ -312,6 +328,16 @@ class SoundCloudProvider(Provider):
         hydrated = self._hydrate(page)
         page = [hydrated.get(str(item.get("id")), item) for item in page]
         tracks = [self._to_track(item) for item in page]
+        without_stream = sum(1 for track in tracks if not track.stream_url)
+        logger.info(
+            "soundcloud playlist resolved: title=%r total=%d page=%d hydrated=%d "
+            "without_stream=%d",
+            payload.get("title"),
+            len(items),
+            len(page),
+            len(hydrated),
+            without_stream,
+        )
         return Resolved(
             "playlist",
             tracks,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
@@ -30,9 +31,12 @@ from PySide6.QtWidgets import (
 
 from muza.config import APP_DIR, Settings
 from muza.desktop import bridge
+from muza.logging_setup import setup_logging, shutdown_logging
 from muza.storage.db import History
 
 from .theme import ACCENT, STYLESHEET, icon
+
+logger = logging.getLogger(__name__)
 
 
 def _fmt_duration(seconds: int | float | None) -> str:
@@ -854,10 +858,17 @@ class DownloadWindow(QMainWindow):
 
 
 def main() -> None:
+    settings = Settings()
+    setup_logging(settings, component="desktop")
+    logger.info("desktop started: music_dir=%s", settings.music_dir)
     app = QApplication([])
     window = DownloadWindow()
     window.show()
-    app.exec()
+    try:
+        app.exec()
+    finally:
+        logger.info("desktop stopped")
+        shutdown_logging()
 
 
 if __name__ == "__main__":

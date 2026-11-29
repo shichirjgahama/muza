@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -11,6 +12,8 @@ import requests
 
 from ..core.models import Track
 from ..core.provider import Provider, ProviderError, register
+
+logger = logging.getLogger(__name__)
 
 API = "https://api.music.yandex.net"
 
@@ -152,6 +155,9 @@ class YandexProvider(Provider):
             ready = self._with_url(self._to_track(item))
             if ready is not None:
                 tracks.append(ready)
+        logger.info(
+            "yandex search: query=%r limit=%d results=%d", query, limit, len(tracks)
+        )
         return tracks
 
     def resolve(self, url: str) -> Track | None:
@@ -218,6 +224,13 @@ class YandexProvider(Provider):
             ready = self._with_url(self._to_track(item))
             if ready is not None:
                 tracks.append(ready)
+        logger.info(
+            "yandex collection resolved: kind=%s title=%r total=%d page=%d",
+            kind,
+            title,
+            total,
+            len(tracks),
+        )
         return Resolved(kind, tracks, title, total, offset + len(items))
 
     def download_url(self, track_id: str) -> str:

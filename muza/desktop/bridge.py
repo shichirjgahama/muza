@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import threading
 import zlib
 from dataclasses import replace
@@ -18,6 +19,8 @@ from ..storage.db import History
 from ..vk_links import parse as parse_link
 from ..providers.soundcloud import parse_link as parse_soundcloud_link
 from ..providers.yandex import parse_link as parse_yandex_link
+
+logger = logging.getLogger(__name__)
 
 DEEZER_API = "https://api.deezer.com"
 SESSION = requests.Session()
@@ -140,6 +143,12 @@ def _search(
     for item in found:
         unique.setdefault((item["title"], item["artist"]), item)
     items = list(unique.values())
+    logger.info(
+        "desktop search: query=%r providers=%s results=%d",
+        query,
+        ",".join(names),
+        len(items),
+    )
     return {"data": items, "total": len(items)}
 
 
@@ -318,8 +327,17 @@ def download_track(
 
     track = TRACKS.get(track_dict.get("id"))
     if track is None or not track.stream_url:
+        logger.warning(
+            "desktop download rejected: no stream for %s", track_dict.get("id")
+        )
         raise RuntimeError("у трека нет ссылки на поток")
 
+    logger.info(
+        "desktop download requested: provider=%s id=%s out=%s",
+        track.provider,
+        track.provider_id,
+        out_dir,
+    )
     settings = replace(
         _settings(),
         template="{title}",
@@ -349,6 +367,7 @@ def download_track(
     finally:
         history.close()
 
+    logger.info("desktop download finished: path=%s", target)
     return target
 
 

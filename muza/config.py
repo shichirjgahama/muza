@@ -72,3 +72,10 @@ class Settings:
     soundcloud_client_id: str = field(
         default_factory=lambda: os.getenv("MUZA_SOUNDCLOUD_CLIENT_ID", "").strip()
     )
+
+    log_dir: Path = field(
+        default_factory=lambda: Path(os.getenv("MUZA_LOG_DIR") or APP_DIR / "logs")
+    )
+    log_level: str = field(
+        default_factory=lambda: os.getenv("MUZA_LOG_LEVEL", "INFO").upper()
+    )

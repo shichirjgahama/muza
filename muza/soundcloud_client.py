@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from pathlib import Path
 from urllib.parse import urljoin
@@ -8,6 +9,8 @@ from urllib.parse import urljoin
 import requests
 
 from .config import APP_DIR
+
+logger = logging.getLogger(__name__)
 
 API = "https://api-v2.soundcloud.com"
 MOBILE = "https://m.soundcloud.com"
@@ -150,6 +153,7 @@ def discover(
     if override:
         if validate(session, override, timeout):
             _write_cache(cache, override)
+            logger.info("soundcloud client id accepted from environment")
             return override
         raise ClientIdError(
             "MUZA_SOUNDCLOUD_CLIENT_ID задан, но SoundCloud его не принимает"
@@ -157,14 +161,19 @@ def discover(
 
     cached = _read_cache(cache)
     if cached and validate(session, cached, timeout):
+        logger.debug("soundcloud client id loaded from cache: path=%s", cache)
         return cached
 
-    for finder in (_from_mobile, _from_assets):
+    for source, finder in (("mobile", _from_mobile), ("assets", _from_assets)):
         candidate = finder(session, timeout)
         if candidate and validate(session, candidate, timeout):
             _write_cache(cache, candidate)
+            logger.info(
+                "soundcloud client id discovered: source=%s path=%s", source, cache
+            )
             return candidate
 
+    logger.error("soundcloud client id not found")
     raise ClientIdError(
         "не удалось получить client_id SoundCloud. "
         "Задайте MUZA_SOUNDCLOUD_CLIENT_ID вручную"

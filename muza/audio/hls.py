@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -17,6 +18,8 @@ except ImportError:
 CHUNK = 64 * 1024
 ATTRIBUTE_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 MAX_PLAYLIST_DEPTH = 3
+
+logger = logging.getLogger(__name__)
 
 
 class HlsError(RuntimeError):
@@ -208,11 +211,18 @@ def load(
 
     if playlist.variants:
         best_url = max(playlist.variants, key=lambda item: item[0])[1]
+        logger.debug("hls variant selected: bandwidth=%s", max(playlist.variants)[0])
         return load(best_url, session, timeout, depth + 1)
 
     if not playlist.segments:
         raise HlsError("в плейлисте нет сегментов (live-поток не поддерживается)")
 
+    logger.debug(
+        "hls playlist loaded: segments=%d fmp4=%s encrypted=%s",
+        len(playlist.segments),
+        playlist.is_fmp4,
+        any(segment.key_url for segment in playlist.segments),
+    )
     return playlist
 
 

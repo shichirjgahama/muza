@@ -14,6 +14,8 @@ dist/
 .muza/
 downloads/
 *.part
+*.log
+logs/
 
 # Редакторы и ОС
 .vscode/

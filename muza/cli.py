@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import re
 import sys
 from pathlib import Path
@@ -21,8 +22,11 @@ from .config import Settings
 from .core.models import DownloadResult, Track
 from .core.provider import ProviderError, available_providers, create_provider
 from .downloader import Downloader
+from .logging_setup import setup_logging, shutdown_logging
 from .storage.db import History
 from .vk_links import VkRef, parse as parse_link
+
+logger = logging.getLogger(__name__)
 
 
 def _setup_console() -> None:
@@ -112,6 +116,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     settings = Settings()
     console = Console()
+    setup_logging(settings, component="cli")
+    logger.info(
+        "application started: command=%s argv=%s",
+        args.command,
+        " ".join(argv if argv is not None else sys.argv[1:]),
+    )
 
     try:
         if args.command == "providers":
@@ -131,11 +141,20 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "desktop":
             return _cmd_desktop(console)
     except ProviderError as exc:
+        logger.error("provider error: %s", exc)
         console.print(f"[bold red]Ошибка:[/] {exc}")
         return 1
     except KeyboardInterrupt:
+        logger.warning("interrupted by user")
         console.print("\n[yellow]Прервано[/]")
         return 130
+    except Exception as exc:
+        logger.exception("unhandled error")
+        console.print(f"[bold red]Непредвиденная ошибка:[/] {exc}")
+        return 1
+    finally:
+        logger.info("application stopped: command=%s", args.command)
+        shutdown_logging()
 
     parser.print_help()
     return 2
@@ -147,12 +166,17 @@ def _cmd_providers(settings: Settings, console: Console) -> int:
     table.add_column("Название")
     table.add_column("Статус")
 
+    total = 0
+    available = 0
     for name, cls in sorted(available_providers().items()):
         ok, reason = cls.is_available(settings)
+        total += 1
+        available += int(ok)
         status = "[green]доступен[/]" if ok else f"[yellow]нужна настройка: {reason}[/]"
         table.add_row(name, cls.title, status)
 
     console.print(table)
+    logger.info("providers listed: total=%d available=%d", total, available)
     return 0
 
 
@@ -261,6 +285,12 @@ def _run_download(
         console.print("Отменено")
         return 0
 
+    logger.info(
+        "download requested: tracks=%d out=%s force=%s",
+        len(selected),
+        args.out,
+        args.force,
+    )
     history = History(settings.db_path)
     downloader = Downloader(settings, history)
     try:
@@ -288,6 +318,8 @@ def _run_download(
     finally:
         history.close()
 
+    failed = sum(1 for result in results if not result.ok)
+    logger.info("download finished: total=%d failed=%d", len(results), failed)
     return 0 if all(result.ok for result in results) else 1
 
 
@@ -326,6 +358,7 @@ def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace)
     console.print(table)
     summary = ", ".join(f"{key}: {value}" for key, value in sorted(stats.items()))
     console.print(f"Всего записей, {sum(stats.values())} ({summary})")
+    logger.info("history shown: rows=%d total=%d", len(rows), sum(stats.values()))
     return 0
 
 
@@ -422,10 +455,20 @@ def _search_tracks(
         try:
             found = provider.search(query, limit=limit)
         except ProviderError as exc:
+            logger.warning("search failed: provider=%s error=%s", name, exc)
             console.print(f"[yellow]![/] {name}: {exc}")
             continue
+        logger.debug(
+            "search finished: provider=%s query=%r results=%d", name, query, len(found)
+        )
         tracks.extend(found)
 
+    logger.info(
+        "search finished: query=%r providers=%s results=%d",
+        query,
+        ",".join(names),
+        len(tracks),
+    )
     return tracks
 
 
