@@ -18,9 +18,17 @@ from ..config import Settings
 from ..core.models import Track
 from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
+from ..errors import AccessError, MuzaError, NotFoundError, ValidationError
 from ..logging_setup import setup_logging
 from ..probe import run_checks
 from ..storage.db import History
+from ..validation import (
+    require_int,
+    require_text,
+    validate_link,
+    validate_search,
+    validate_track,
+)
 from ..vk_links import parse as parse_link
 from ..vk_token import VkTokenError, parse as parse_vk_token
 from ..yandex_token import YandexTokenError, parse as parse_yandex_token
@@ -33,6 +41,22 @@ STATIC_DIR = Path(__file__).parent / "static"
 MAX_RESOLVE = 500
 
 logger = logging.getLogger(__name__)
+
+
+def _http_error(exc: MuzaError) -> HTTPException:
+
+    if isinstance(exc, ValidationError):
+        status = 400
+    elif isinstance(exc, NotFoundError):
+        status = 404
+    elif isinstance(exc, AccessError):
+        status = 403
+    else:
+        status = 400
+    logger.warning(
+        "request rejected: type=%s message=%s", type(exc).__name__, exc.user_text()
+    )
+    return HTTPException(status_code=status, detail=exc.user_text())
 
 
 @dataclass
@@ -196,6 +220,9 @@ def create_app() -> FastAPI:
 
     def resolve_response(url: str, limit: int, offset: int) -> dict:
 
+        url = validate_link(url)
+        limit = require_int(limit, "Лимит", minimum=1, maximum=MAX_RESOLVE)
+        offset = require_int(offset, "Смещение", minimum=0, maximum=100_000)
         settings = state.effective_settings()
         if parse_soundcloud_link(url) is not None:
             provider = create_provider("soundcloud", settings)
@@ -236,9 +263,8 @@ def create_app() -> FastAPI:
             return resolve_response(
                 url, max(1, min(limit, MAX_RESOLVE)), max(0, offset)
             )
-        except ProviderError as exc:
-            logger.warning("link resolve failed: url=%s error=%s", url, exc)
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except MuzaError as exc:
+            raise _http_error(exc) from exc
 
     @app.get("/api/my-music")
     def my_music(limit: int = 50, offset: int = 0) -> dict:
@@ -246,11 +272,12 @@ def create_app() -> FastAPI:
             return resolve_response(
                 "https://vk.com/audio", max(1, min(limit, MAX_RESOLVE)), max(0, offset)
             )
-        except ProviderError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except MuzaError as exc:
+            raise _http_error(exc) from exc
 
     @app.get("/api/search")
     def do_search(q: str, providers: str = "", limit: int = 10) -> dict:
+        q, limit = validate_search(q, limit)
         settings = state.effective_settings()
         names = [name.strip() for name in providers.split(",") if name.strip()]
         if not names:
@@ -313,6 +340,11 @@ def create_app() -> FastAPI:
 
         if not tracks:
             raise HTTPException(status_code=400, detail="Ни один трек не найден")
+        try:
+            for track in tracks:
+                validate_track(track)
+        except MuzaError as exc:
+            raise _http_error(exc) from exc
 
         job = Job(
             id=uuid.uuid4().hex[:12],
@@ -359,6 +391,7 @@ def create_app() -> FastAPI:
 
     @app.get("/api/history")
     def get_history(limit: int = 30) -> dict:
+        limit = require_int(limit, "Лимит", minimum=1, maximum=200)
         settings = state.effective_settings()
         history = History(settings.db_path)
         try:
@@ -386,10 +419,11 @@ def create_app() -> FastAPI:
 
     @app.post("/api/token")
     def set_token(request: TokenRequest) -> dict:
+        value = require_text(request.token, "Токен", max_length=2000)
         try:
-            token = parse_vk_token(request.token)
+            token = parse_vk_token(value)
         except VkTokenError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise _http_error(exc) from exc
 
         state.token_override = token.value or None
         return {
@@ -400,10 +434,11 @@ def create_app() -> FastAPI:
 
     @app.post("/api/yandex-token")
     def set_yandex_token(request: TokenRequest) -> dict:
+        value = require_text(request.token, "Токен", max_length=2000)
         try:
-            token = parse_yandex_token(request.token)
+            token = parse_yandex_token(value)
         except YandexTokenError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise _http_error(exc) from exc
 
         state.yandex_token_override = token.value or None
         return {"has_token": bool(token.value), "lifetime": token.lifetime}

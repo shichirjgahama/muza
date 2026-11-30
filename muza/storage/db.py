@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from ..core.models import Track
+from ..errors import StorageError
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS downloads (
@@ -28,13 +29,18 @@ class History:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
-        self._conn = sqlite3.connect(self.path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        with self._lock:
-            self._conn.executescript(SCHEMA)
-            self._conn.commit()
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._lock = threading.Lock()
+            self._conn = sqlite3.connect(self.path, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            with self._lock:
+                self._conn.executescript(SCHEMA)
+                self._conn.commit()
+        except (OSError, sqlite3.Error) as exc:
+            raise StorageError(
+                "Не удалось открыть историю загрузок", detail=exc
+            ) from exc
 
     def get(self, track: Track) -> sqlite3.Row | None:
         with self._lock:
@@ -60,32 +66,37 @@ class History:
         path: Path | None = None,
         error: str | None = None,
     ) -> None:
-        with self._lock:
-            self._conn.execute(
-                """
-                INSERT INTO downloads
-                    (provider, provider_id, title, artist, path, status, error, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(provider, provider_id) DO UPDATE SET
-                    title = excluded.title,
-                    artist = excluded.artist,
-                    path = excluded.path,
-                    status = excluded.status,
-                    error = excluded.error,
-                    created_at = excluded.created_at
-                """,
-                (
-                    track.provider,
-                    track.provider_id,
-                    track.title,
-                    track.artist,
-                    str(path) if path else None,
-                    status,
-                    error,
-                    time.time(),
-                ),
-            )
-            self._conn.commit()
+        try:
+            with self._lock:
+                self._conn.execute(
+                    """
+                    INSERT INTO downloads
+                        (provider, provider_id, title, artist, path, status, error, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(provider, provider_id) DO UPDATE SET
+                        title = excluded.title,
+                        artist = excluded.artist,
+                        path = excluded.path,
+                        status = excluded.status,
+                        error = excluded.error,
+                        created_at = excluded.created_at
+                    """,
+                    (
+                        track.provider,
+                        track.provider_id,
+                        track.title,
+                        track.artist,
+                        str(path) if path else None,
+                        status,
+                        error,
+                        time.time(),
+                    ),
+                )
+                self._conn.commit()
+        except sqlite3.Error as exc:
+            raise StorageError(
+                "Не удалось записать историю загрузки", detail=exc
+            ) from exc
 
     def recent(self, limit: int = 20) -> list[sqlite3.Row]:
         with self._lock:

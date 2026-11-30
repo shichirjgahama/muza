@@ -3,10 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import parse_qs
 
+from .errors import AccessError
+
 ENV_PREFIXES = ("VK_TOKEN=", "VK_ACCESS_TOKEN=")
 
 
-class VkTokenError(ValueError):
+class VkTokenError(AccessError):
     pass
 
 

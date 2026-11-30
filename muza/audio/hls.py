@@ -10,6 +10,8 @@ from urllib.parse import urljoin
 
 import requests
 
+from ..errors import MuzaError
+
 try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 except ImportError:
@@ -22,7 +24,7 @@ MAX_PLAYLIST_DEPTH = 3
 logger = logging.getLogger(__name__)
 
 
-class HlsError(RuntimeError):
+class HlsError(MuzaError):
     pass
 
 

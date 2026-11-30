@@ -15,7 +15,9 @@ from .audio.paths import build_path
 from .audio.tags import TagWriteError, write_tags
 from .config import Settings
 from .core.models import DownloadResult, Track
+from .errors import MuzaError, ValidationError
 from .storage.db import History
+from .validation import ensure_writable_dir, validate_track
 
 CONTENT_TYPE_EXT = {
     "audio/mpeg": "mp3",
@@ -39,7 +41,7 @@ PERMANENT_CODES = {401, 403, 404, 410}
 logger = logging.getLogger(__name__)
 
 
-class PermanentError(RuntimeError):
+class PermanentError(MuzaError):
     pass
 
 
@@ -71,11 +73,25 @@ class Downloader:
         on_done: Callable[[DownloadResult], None] | None = None,
         on_progress: Callable[[Track, int, int], None] | None = None,
     ) -> list[DownloadResult]:
-        root = Path(out_dir) if out_dir else self.settings.music_dir
+        root = ensure_writable_dir(Path(out_dir) if out_dir else self.settings.music_dir)
         results: list[DownloadResult] = []
         pending: list[Track] = []
 
         for track in tracks:
+            try:
+                validate_track(track)
+            except ValidationError as exc:
+                logger.warning(
+                    "track rejected: provider=%s id=%s error=%s",
+                    track.provider,
+                    track.provider_id,
+                    exc,
+                )
+                result = DownloadResult(track, "failed", error=exc.user_text())
+                results.append(result)
+                if on_done:
+                    on_done(result)
+                continue
             if not force and self.history.is_done(track):
                 row = self.history.get(track)
                 result = DownloadResult(track, "exists", Path(row["path"]))

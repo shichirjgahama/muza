@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 import requests
 
 from .config import APP_DIR
+from .errors import ProviderError
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ SCRIPT_SRC = re.compile(r'<script[^>]+src="([^"]+)"', re.I)
 MAX_ASSETS = 6
 
 
-class ClientIdError(RuntimeError):
+class ClientIdError(ProviderError):
     pass
 
 

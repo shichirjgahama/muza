@@ -22,8 +22,10 @@ from .config import Settings
 from .core.models import DownloadResult, Track
 from .core.provider import ProviderError, available_providers, create_provider
 from .downloader import Downloader
+from .errors import MuzaError
 from .logging_setup import setup_logging, shutdown_logging
 from .storage.db import History
+from .validation import require_text, validate_search, validate_settings, validate_track
 from .vk_links import VkRef, parse as parse_link
 
 logger = logging.getLogger(__name__)
@@ -124,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     try:
+        validate_settings(settings)
         if args.command == "providers":
             return _cmd_providers(settings, console)
         if args.command == "search":
@@ -140,9 +143,11 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_web(console, args)
         if args.command == "desktop":
             return _cmd_desktop(console)
-    except ProviderError as exc:
-        logger.error("provider error: %s", exc)
-        console.print(f"[bold red]Ошибка:[/] {exc}")
+    except MuzaError as exc:
+        logger.warning("application error: type=%s message=%s", type(exc).__name__, exc)
+        if exc.detail is not None:
+            logger.error("error detail: %s", exc.detail)
+        console.print(f"[bold red]{exc.user_text()}[/]")
         return 1
     except KeyboardInterrupt:
         logger.warning("interrupted by user")
@@ -206,9 +211,10 @@ def _cmd_vk(settings: Settings, console: Console, args: argparse.Namespace) -> i
     if args.vk_command == "my":
         resolved = provider.resolve_ref(VkRef("my"), limit=args.limit, offset=args.offset)
     else:
-        ref = parse_link(args.target, kind=args.vk_command)
+        target = require_text(args.target, "Ссылка или id", max_length=300)
+        ref = parse_link(target, kind=args.vk_command)
         if ref is None:
-            console.print(f"[red]Не понимаю «{args.target}»[/]")
+            console.print(f"[red]Не понимаю «{target}»[/]")
             console.print(
                 "[dim]Ожидается ссылка или id вида "
                 "331822730_109_bf235cfc6dfd4356c0[/]"
@@ -235,12 +241,13 @@ def _cmd_yandex(settings: Settings, console: Console, args: argparse.Namespace) 
 
     from .providers.yandex import parse_link as parse_yandex_link
 
+    target = require_text(args.target, "Ссылка или запрос", max_length=300)
     provider = create_provider("yandex", settings)
-    if parse_yandex_link(args.target) is None:
-        tracks = provider.search(args.target, limit=args.limit)
+    if parse_yandex_link(target) is None:
+        tracks = provider.search(target, limit=args.limit)
         console.print(f"[dim]Яндекс Музыка · поиск: {len(tracks)} треков[/]")
     else:
-        resolved = provider.resolve_collection(args.target, limit=args.limit)
+        resolved = provider.resolve_collection(target, limit=args.limit)
         tracks = resolved.tracks
         console.print(
             f"[dim]Яндекс Музыка · {resolved.kind} «{resolved.title or '-'}»: "
@@ -284,6 +291,25 @@ def _run_download(
     if not selected:
         console.print("Отменено")
         return 0
+
+    valid: list[Track] = []
+    for track in selected:
+        try:
+            validate_track(track)
+        except MuzaError as exc:
+            logger.warning(
+                "track rejected: provider=%s id=%s error=%s",
+                track.provider,
+                track.provider_id,
+                exc,
+            )
+            console.print(f"[yellow]![/] {exc.user_text()}: {track.title}")
+            continue
+        valid.append(track)
+    selected = valid
+    if not selected:
+        console.print("Нет треков, пригодных для загрузки")
+        return 1
 
     logger.info(
         "download requested: tracks=%d out=%s force=%s",
@@ -428,6 +454,7 @@ def _search_tracks(
     provider_names: list[str] | None,
     limit: int,
 ) -> list[Track]:
+    query, limit = validate_search(query, limit)
 
     ref = parse_link(query)
     if ref is not None and (not provider_names or "vk" in provider_names):

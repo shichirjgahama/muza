@@ -3,16 +3,13 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+from ..errors import ProviderError
 from .models import Track
 
 if TYPE_CHECKING:
     from ..config import Settings
 
 _REGISTRY: dict[str, type["Provider"]] = {}
-
-
-class ProviderError(RuntimeError):
-    pass
 
 
 class Provider(ABC):

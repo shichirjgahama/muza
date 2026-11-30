@@ -15,7 +15,9 @@ from ..config import APP_DIR, Settings
 from ..core.models import Track
 from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
+from ..errors import MuzaError, NotFoundError, ValidationError
 from ..storage.db import History
+from ..validation import require_text, validate_link
 from ..vk_links import parse as parse_link
 from ..providers.soundcloud import parse_link as parse_soundcloud_link
 from ..providers.yandex import parse_link as parse_yandex_link
@@ -77,10 +79,12 @@ def _search(
     providers: list[str] | None = None,
     offset: int = 0,
 ) -> dict:
+    query = require_text(query, "Поисковый запрос", max_length=200)
     found: list[dict] = []
     names = providers if providers is not None else sorted(available_providers())
 
     if parse_yandex_link(query) is not None and "yandex" in names:
+        validate_link(query)
         result = yandex_collection(query, limit=limit, offset=offset)
         if result.get("error"):
             return {"data": [], "total": 0, "error": result["error"]}
@@ -98,6 +102,7 @@ def _search(
 
     if parse_soundcloud_link(query) is not None and "soundcloud" in names:
         try:
+            validate_link(query)
             provider = create_provider("soundcloud", _settings())
             resolved = provider.resolve_collection(query, limit=limit, offset=offset)
             return {
@@ -111,12 +116,15 @@ def _search(
                     "total": resolved.total,
                 },
             }
-        except ProviderError as exc:
-            return {"data": [], "total": 0, "error": str(exc)}
+        except MuzaError as exc:
+            logger.warning("soundcloud search rejected: %s", exc)
+            return {"data": [], "total": 0, "error": exc.user_text()}
 
     ref = parse_link(query)
     if ref is not None and "vk" in names and "vk" in available_providers():
         try:
+            if "http" in query.lower():
+                validate_link(query)
             provider = create_provider("vk", _settings())
             resolved = provider.resolve_ref(ref, limit=max(limit, 100))
             found = [_register(track) for track in resolved.tracks]
@@ -125,8 +133,9 @@ def _search(
                 "total": len(found),
                 "warning": f"VK: {resolved.title or ''}, {resolved.total} треков",
             }
-        except ProviderError as exc:
-            return {"data": [], "total": 0, "error": str(exc)}
+        except MuzaError as exc:
+            logger.warning("vk search rejected: %s", exc)
+            return {"data": [], "total": 0, "error": exc.user_text()}
 
     for name in names:
         if name not in available_providers():
@@ -326,11 +335,14 @@ def download_track(
 ) -> Path:
 
     track = TRACKS.get(track_dict.get("id"))
-    if track is None or not track.stream_url:
+    if track is None:
+        logger.warning("desktop download rejected: track not found")
+        raise NotFoundError("Трек не найден в результатах поиска")
+    if not track.stream_url:
         logger.warning(
             "desktop download rejected: no stream for %s", track_dict.get("id")
         )
-        raise RuntimeError("у трека нет ссылки на поток")
+        raise ValidationError("У трека нет ссылки на поток")
 
     logger.info(
         "desktop download requested: provider=%s id=%s out=%s",
@@ -354,7 +366,7 @@ def download_track(
             [track], out_dir=out_dir, on_progress=progress
         )[0]
         if not result.ok or result.path is None:
-            raise RuntimeError(result.error or "не удалось скачать трек")
+            raise MuzaError(result.error or "не удалось скачать трек")
 
         name = f"{sanitize(track.artist)} - {sanitize(track.title)}"
         target = out_dir / f"{name}{result.path.suffix}"

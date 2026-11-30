@@ -3,11 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..core.models import Track
+from ..errors import MuzaError
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-class TagWriteError(RuntimeError):
+class TagWriteError(MuzaError):
     pass
 
 

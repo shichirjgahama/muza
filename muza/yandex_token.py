@@ -3,10 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import parse_qs
 
+from .errors import AccessError
+
 ENV_PREFIXES = ("YANDEX_TOKEN=", "YANDEX_MUSIC_TOKEN=")
 
 
-class YandexTokenError(ValueError):
+class YandexTokenError(AccessError):
     pass
 
 
