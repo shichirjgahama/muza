@@ -1,7 +1,5 @@
-# Секреты, никогда в репозиторий
 .env
 
-# Python
 __pycache__/
 *.py[cod]
 .venv/
@@ -10,14 +8,12 @@ build/
 dist/
 *.egg-info/
 
-# Данные приложения и загрузки
 .muza/
 downloads/
 *.part
 *.log
 logs/
 
-# Редакторы и ОС
 .vscode/
 .idea/
 Thumbs.db
