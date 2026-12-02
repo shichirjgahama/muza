@@ -76,7 +76,7 @@ class History:
                     ON CONFLICT(provider, provider_id) DO UPDATE SET
                         title = excluded.title,
                         artist = excluded.artist,
-                        path = excluded.path,
+                        path = COALESCE(excluded.path, downloads.path),
                         status = excluded.status,
                         error = excluded.error,
                         created_at = excluded.created_at

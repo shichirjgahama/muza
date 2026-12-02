@@ -25,7 +25,13 @@ from .downloader import Downloader
 from .errors import MuzaError
 from .logging_setup import setup_logging, shutdown_logging
 from .storage.db import History
-from .validation import require_text, validate_search, validate_settings, validate_track
+from .validation import (
+    require_int,
+    require_text,
+    validate_search,
+    validate_settings,
+    validate_track,
+)
 from .vk_links import VkRef, parse as parse_link
 
 logger = logging.getLogger(__name__)
@@ -350,9 +356,10 @@ def _run_download(
 
 
 def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace) -> int:
+    limit = require_int(args.limit, "Лимит", minimum=1, maximum=200)
     history = History(settings.db_path)
     try:
-        rows = history.recent(args.limit)
+        rows = history.recent(limit)
         stats = history.stats()
     finally:
         history.close()
@@ -595,9 +602,10 @@ def _parse_selection(raw: str, count: int) -> list[int]:
                 start, end = int(left), int(right)
             except ValueError:
                 continue
+            start = max(1, start)
+            end = min(count, end)
             for number in range(start, end + 1):
-                if 1 <= number <= count:
-                    picked.add(number - 1)
+                picked.add(number - 1)
         else:
             try:
                 number = int(part)

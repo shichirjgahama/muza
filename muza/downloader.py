@@ -74,10 +74,15 @@ class Downloader:
         on_progress: Callable[[Track, int, int], None] | None = None,
     ) -> list[DownloadResult]:
         root = ensure_writable_dir(Path(out_dir) if out_dir else self.settings.music_dir)
-        results: list[DownloadResult] = []
+        by_key: dict[str, DownloadResult] = {}
         pending: list[Track] = []
+        seen: set[str] = set()
 
         for track in tracks:
+            key = track.key
+            if key in seen:
+                continue
+            seen.add(key)
             try:
                 validate_track(track)
             except ValidationError as exc:
@@ -88,59 +93,67 @@ class Downloader:
                     exc,
                 )
                 result = DownloadResult(track, "failed", error=exc.user_text())
-                results.append(result)
+                by_key[key] = result
                 if on_done:
                     on_done(result)
                 continue
             if not force and self.history.is_done(track):
                 row = self.history.get(track)
                 result = DownloadResult(track, "exists", Path(row["path"]))
-                results.append(result)
+                by_key[key] = result
                 if on_done:
                     on_done(result)
                 continue
             pending.append(track)
 
-        if not pending:
+        if pending:
+            workers = max(1, self.settings.workers)
             logger.info(
-                "queue finished: total=%d saved=0 exists=%d failed=0",
-                len(results),
-                len(results),
+                "queue started: total=%d pending=%d workers=%d root=%s force=%s",
+                len(tracks),
+                len(pending),
+                workers,
+                root,
+                force,
             )
-            return results
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {}
+                for track in pending:
+                    if on_start:
+                        on_start(track)
+                    futures[
+                        pool.submit(self._with_retries, track, root, force, on_progress)
+                    ] = track
 
-        workers = max(1, self.settings.workers)
-        logger.info(
-            "queue started: total=%d pending=%d workers=%d root=%s force=%s",
-            len(tracks),
-            len(pending),
-            workers,
-            root,
-            force,
-        )
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {}
-            for track in pending:
-                if on_start:
-                    on_start(track)
-                futures[
-                    pool.submit(self._with_retries, track, root, force, on_progress)
-                ] = track
+                for future in as_completed(futures):
+                    result = future.result()
+                    by_key[result.track.key] = result
+                    if on_done:
+                        on_done(result)
 
-            for future in as_completed(futures):
-                result = future.result()
-                results.append(result)
-                if on_done:
-                    on_done(result)
+        final: list[DownloadResult] = []
+        emitted: set[str] = set()
+        for track in tracks:
+            base = by_key.get(track.key)
+            if base is None:
+                continue
+            if track.key not in emitted:
+                emitted.add(track.key)
+                final.append(base)
+                continue
+            duplicate = DownloadResult(track, base.status, base.path, base.error)
+            final.append(duplicate)
+            if on_done:
+                on_done(duplicate)
 
         logger.info(
             "queue finished: total=%d saved=%d exists=%d failed=%d",
-            len(results),
-            sum(1 for item in results if item.status == "saved"),
-            sum(1 for item in results if item.status == "exists"),
-            sum(1 for item in results if item.status == "failed"),
+            len(final),
+            sum(1 for item in final if item.status == "saved"),
+            sum(1 for item in final if item.status == "exists"),
+            sum(1 for item in final if item.status == "failed"),
         )
-        return results
+        return final
 
     def _with_retries(
         self,

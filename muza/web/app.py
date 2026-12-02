@@ -8,8 +8,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -186,6 +186,13 @@ def create_app() -> FastAPI:
     setup_logging(state.settings, component="web")
     logger.info("web panel created: music_dir=%s", state.settings.music_dir)
 
+    @app.exception_handler(MuzaError)
+    def handle_muza_error(_request: Request, exc: MuzaError) -> JSONResponse:
+        error = _http_error(exc)
+        return JSONResponse(
+            status_code=error.status_code, content={"detail": error.detail}
+        )
+
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/")
@@ -260,18 +267,14 @@ def create_app() -> FastAPI:
     @app.get("/api/resolve")
     def resolve(url: str, limit: int = 100, offset: int = 0) -> dict:
         try:
-            return resolve_response(
-                url, max(1, min(limit, MAX_RESOLVE)), max(0, offset)
-            )
+            return resolve_response(url, limit, offset)
         except MuzaError as exc:
             raise _http_error(exc) from exc
 
     @app.get("/api/my-music")
     def my_music(limit: int = 50, offset: int = 0) -> dict:
         try:
-            return resolve_response(
-                "https://vk.com/audio", max(1, min(limit, MAX_RESOLVE)), max(0, offset)
-            )
+            return resolve_response("https://vk.com/audio", limit, offset)
         except MuzaError as exc:
             raise _http_error(exc) from exc
 
