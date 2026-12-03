@@ -142,7 +142,13 @@ class BridgeTests(unittest.TestCase):
         self.assertIn("[vk]", result["data"][0]["artist"])
 
     def test_sources_are_exposed_for_checkboxes(self):
-        result = bridge.sources()
+        env = {
+            "VK_TOKEN": "vk1.a.test",
+            "JAMENDO_CLIENT_ID": "",
+            "MUZA_YOUTUBE_ENABLED": "0",
+        }
+        with patch.dict(os.environ, env):
+            result = bridge.sources()
         names = {item["name"] for item in result}
         self.assertIn("vk", names)
         self.assertNotIn("youtube", names)

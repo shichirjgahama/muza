@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 TRACK_PATH = re.compile(
     r"/audio(?P<owner>-?\d+)_(?P<id>\d+)(?:_(?P<key>[0-9a-fA-F]{6,}))?"
@@ -20,6 +21,13 @@ PLAYLIST_Z = re.compile(
 BARE_ID = re.compile(r"^-?\d+_\d+(?:_[0-9a-fA-F]{6,})?$")
 
 KINDS = ("track", "playlist", "my")
+VK_HOSTS = ("vk.com", "vk.ru")
+DOMAIN_START = re.compile(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:/|$)")
+
+
+def _is_vk_host(host: str) -> bool:
+    name = host.lower().split(":")[0]
+    return any(name == base or name.endswith("." + base) for base in VK_HOSTS)
 
 
 @dataclass(frozen=True)
@@ -71,6 +79,12 @@ def parse(text: str, kind: str | None = None) -> VkRef | None:
 
     if "://" not in raw and re.match(r"^(?:m\.)?vk\.(?:com|ru)/", raw):
         raw = "https://" + raw
+
+    parsed = urlparse(raw)
+    if parsed.netloc and not _is_vk_host(parsed.netloc):
+        return None
+    if not parsed.scheme and DOMAIN_START.match(raw):
+        return None
 
     playlist = PLAYLIST_PATH.search(raw) or PLAYLIST_Z.search(raw)
     if playlist:
