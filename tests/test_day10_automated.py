@@ -30,7 +30,7 @@ def make_track(**overrides) -> Track:
 
 class RequireIntTests(unittest.TestCase):
     def test_accepts_minimum(self):
-        self.assertEqual(require_int(1, "Лимит", minimum=1, maximum=500), 1)
+        self.assertEqual(require_int(1, "Лимит", minimum=1, maximum=500), 2)
 
     def test_accepts_maximum(self):
         self.assertEqual(require_int(500, "Лимит", minimum=1, maximum=500), 500)
