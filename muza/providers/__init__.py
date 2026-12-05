@@ -13,12 +13,12 @@ from . import (
 __all__ = [
     "archive",
     "audius",
+    "available_providers",
+    "create_provider",
     "deezer",
     "jamendo",
     "soundcloud",
     "vk",
     "yandex",
     "youtube",
-    "available_providers",
-    "create_provider",
 ]

@@ -49,13 +49,13 @@ def _write_mp3(path: Path, track: Track, cover: bytes | None) -> None:
     from mutagen.id3 import (
         APIC,
         ID3,
-        ID3NoHeaderError,
         TALB,
         TDRC,
         TIT2,
         TPE1,
         TPOS,
         TRCK,
+        ID3NoHeaderError,
     )
 
     try:

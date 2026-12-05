@@ -23,11 +23,11 @@ USER_AGENT = (
 CACHE_PATH = APP_DIR / "soundcloud_client_id.txt"
 
 NEXT_DATA = re.compile(
-    r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S | re.I
+    r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL | re.IGNORECASE
 )
 CLIENT_ID_JSON = re.compile(r'"clientId"\s*:\s*"([A-Za-z0-9]{16,})"')
 CLIENT_ID_ASSET = re.compile(r'client_id\s*[:=]\s*["\']([A-Za-z0-9]{16,})["\']')
-SCRIPT_SRC = re.compile(r'<script[^>]+src="([^"]+)"', re.I)
+SCRIPT_SRC = re.compile(r'<script[^>]+src="([^"]+)"', re.IGNORECASE)
 
 MAX_ASSETS = 6
 

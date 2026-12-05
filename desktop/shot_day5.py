@@ -9,7 +9,6 @@ os.environ["MUZA_HOME"] = _home
 os.environ["MUZA_MUSIC_DIR"] = str(Path(_home) / "Music")
 
 from PySide6.QtWidgets import QApplication
-
 from ui.download_window import DownloadWindow
 
 OUT = (

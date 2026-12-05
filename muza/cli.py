@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 from rich.console import Console
@@ -17,13 +18,14 @@ from rich.progress import (
 )
 from rich.table import Table
 
-from . import __version__, providers
+from . import __version__
 from .config import Settings
 from .core.models import DownloadResult, Track
-from .core.provider import ProviderError, available_providers, create_provider
+from .core.provider import ProviderError
 from .downloader import Downloader
 from .errors import MuzaError
 from .logging_setup import setup_logging, shutdown_logging
+from .providers import available_providers, create_provider
 from .storage.db import History
 from .validation import (
     require_int,
@@ -32,7 +34,8 @@ from .validation import (
     validate_settings,
     validate_track,
 )
-from .vk_links import VkRef, parse as parse_link
+from .vk_links import VkRef
+from .vk_links import parse as parse_link
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +57,22 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"muza {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    def add_download_options(command, *, list_only: bool = False) -> None:
+        command.add_argument("-o", "--out", type=Path, help="папка для загрузки")
+        command.add_argument(
+            "-y", "--yes", action="store_true", help="скачать всё без вопросов"
+        )
+        command.add_argument(
+            "--force", action="store_true", help="перекачать уже скачанное"
+        )
+        command.add_argument("--json", action="store_true", help="вывод в JSON Lines")
+        if list_only:
+            command.add_argument(
+                "--list-only",
+                action="store_true",
+                help="только показать, не скачивать",
+            )
+
     sub.add_parser("providers", help="показать доступные источники")
 
     search = sub.add_parser("search", help="найти треки")
@@ -66,10 +85,7 @@ def _build_parser() -> argparse.ArgumentParser:
     get.add_argument("query", help="что искать")
     get.add_argument("-p", "--provider", action="append", help="источник (можно несколько)")
     get.add_argument("-n", "--limit", type=int, default=5, help="сколько на источник")
-    get.add_argument("-o", "--out", type=Path, help="папка для загрузки")
-    get.add_argument("-y", "--yes", action="store_true", help="скачать всё без вопросов")
-    get.add_argument("--force", action="store_true", help="перекачать уже скачанное")
-    get.add_argument("--json", action="store_true", help="вывод в JSON Lines")
+    add_download_options(get)
 
     history = sub.add_parser("history", help="история загрузок")
     history.add_argument("-n", "--limit", type=int, default=20)
@@ -86,24 +102,12 @@ def _build_parser() -> argparse.ArgumentParser:
             item.add_argument("target", help="ссылка или id вида owner_id_playlist_id")
         item.add_argument("-n", "--limit", type=int, default=100, help="сколько треков взять")
         item.add_argument("--offset", type=int, default=0, help="с какого места начать")
-        item.add_argument("-o", "--out", type=Path, help="папка для загрузки")
-        item.add_argument("-y", "--yes", action="store_true", help="скачать всё без вопросов")
-        item.add_argument("--force", action="store_true", help="перекачать уже скачанное")
-        item.add_argument("--json", action="store_true", help="вывод в JSON Lines")
-        item.add_argument(
-            "--list-only", action="store_true", help="только показать, не скачивать"
-        )
+        add_download_options(item, list_only=True)
 
     yandex = sub.add_parser("yandex", help="Яндекс Музыка: ссылка или поиск через свой токен")
     yandex.add_argument("target", help="ссылка на трек, альбом, плейлист или запрос")
     yandex.add_argument("-n", "--limit", type=int, default=50, help="сколько треков взять")
-    yandex.add_argument("-o", "--out", type=Path, help="папка для загрузки")
-    yandex.add_argument("-y", "--yes", action="store_true", help="скачать всё без вопросов")
-    yandex.add_argument("--force", action="store_true", help="перекачать уже скачанное")
-    yandex.add_argument("--json", action="store_true", help="вывод в JSON Lines")
-    yandex.add_argument(
-        "--list-only", action="store_true", help="только показать, не скачивать"
-    )
+    add_download_options(yandex, list_only=True)
 
     web = sub.add_parser("web", help="локальная веб-панель для тестирования")
     web.add_argument("--host", default="127.0.0.1", help="адрес (по умолчанию только локально)")
@@ -397,9 +401,7 @@ def _cmd_history(settings: Settings, console: Console, args: argparse.Namespace)
 
 def _cmd_desktop(console: Console) -> int:
 
-    try:
-        import PySide6
-    except ImportError:
+    if find_spec("PySide6") is None:
         console.print(
             "[red]Нет PySide6.[/] Установите: "
             "[bold]python -m pip install -e \".[desktop]\"[/]"

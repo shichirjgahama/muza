@@ -3,9 +3,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Callable
 
 import requests
 
@@ -37,6 +37,9 @@ CONTENT_TYPE_EXT = {
 
 CHUNK_SIZE = 64 * 1024
 PERMANENT_CODES = {401, 403, 404, 410}
+CONNECT_TIMEOUT = 10
+RETRY_BASE_SECONDS = 2
+RETRY_MAX_SECONDS = 10
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +77,50 @@ class Downloader:
         on_progress: Callable[[Track, int, int], None] | None = None,
     ) -> list[DownloadResult]:
         root = ensure_writable_dir(Path(out_dir) if out_dir else self.settings.music_dir)
+        pending, by_key = self._prepare(tracks, force, on_done)
+
+        if pending:
+            workers = max(1, self.settings.workers)
+            logger.info(
+                "queue started: total=%d pending=%d workers=%d root=%s force=%s",
+                len(tracks),
+                len(pending),
+                workers,
+                root,
+                force,
+            )
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {}
+                for track in pending:
+                    if on_start:
+                        on_start(track)
+                    futures[
+                        pool.submit(self._with_retries, track, root, force, on_progress)
+                    ] = track
+
+                for future in as_completed(futures):
+                    result = future.result()
+                    by_key[result.track.key] = result
+                    if on_done:
+                        on_done(result)
+
+        final = self._collect_results(tracks, by_key, on_done)
+
+        logger.info(
+            "queue finished: total=%d saved=%d exists=%d failed=%d",
+            len(final),
+            sum(1 for item in final if item.status == "saved"),
+            sum(1 for item in final if item.status == "exists"),
+            sum(1 for item in final if item.status == "failed"),
+        )
+        return final
+
+    def _prepare(
+        self,
+        tracks: list[Track],
+        force: bool,
+        on_done: Callable[[DownloadResult], None] | None,
+    ) -> tuple[list[Track], dict[str, DownloadResult]]:
         by_key: dict[str, DownloadResult] = {}
         pending: list[Track] = []
         seen: set[str] = set()
@@ -106,31 +153,14 @@ class Downloader:
                 continue
             pending.append(track)
 
-        if pending:
-            workers = max(1, self.settings.workers)
-            logger.info(
-                "queue started: total=%d pending=%d workers=%d root=%s force=%s",
-                len(tracks),
-                len(pending),
-                workers,
-                root,
-                force,
-            )
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                futures = {}
-                for track in pending:
-                    if on_start:
-                        on_start(track)
-                    futures[
-                        pool.submit(self._with_retries, track, root, force, on_progress)
-                    ] = track
+        return pending, by_key
 
-                for future in as_completed(futures):
-                    result = future.result()
-                    by_key[result.track.key] = result
-                    if on_done:
-                        on_done(result)
-
+    @staticmethod
+    def _collect_results(
+        tracks: list[Track],
+        by_key: dict[str, DownloadResult],
+        on_done: Callable[[DownloadResult], None] | None,
+    ) -> list[DownloadResult]:
         final: list[DownloadResult] = []
         emitted: set[str] = set()
         for track in tracks:
@@ -145,14 +175,6 @@ class Downloader:
             final.append(duplicate)
             if on_done:
                 on_done(duplicate)
-
-        logger.info(
-            "queue finished: total=%d saved=%d exists=%d failed=%d",
-            len(final),
-            sum(1 for item in final if item.status == "saved"),
-            sum(1 for item in final if item.status == "exists"),
-            sum(1 for item in final if item.status == "failed"),
-        )
         return final
 
     def _with_retries(
@@ -188,7 +210,7 @@ class Downloader:
                     last_error,
                 )
                 if attempt < attempts:
-                    time.sleep(min(2**attempt, 10))
+                    time.sleep(min(RETRY_BASE_SECONDS**attempt, RETRY_MAX_SECONDS))
 
         logger.error(
             "download failed: provider=%s id=%s error=%s",
@@ -214,7 +236,7 @@ class Downloader:
 
         try:
             response = self.session.get(
-                track.stream_url, stream=True, timeout=(10, self.settings.timeout)
+                track.stream_url, stream=True, timeout=(CONNECT_TIMEOUT, self.settings.timeout)
             )
         except requests.RequestException as exc:
             raise RuntimeError(f"сетевая ошибка: {exc}") from exc

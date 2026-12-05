@@ -94,9 +94,7 @@ def parse(text: str, kind: str | None = None) -> VkRef | None:
     if track:
         return _ref("track", track)
 
-    if "vk.com" in raw or "vk.ru" in raw:
-
-        if re.search(r"vk\.(?:com|ru)/(?:audio|music|audios)(?:[/?#]|$)", raw):
-            return VkRef("my")
+    if re.search(r"vk\.(?:com|ru)/(?:audio|music|audios)(?:[/?#]|$)", raw):
+        return VkRef("my")
 
     return None

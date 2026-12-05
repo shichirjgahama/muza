@@ -122,9 +122,10 @@ class JsonLocatorTests(unittest.TestCase):
         self.assertEqual(len(playlist.segments), 2)
 
     def test_json_without_url_is_rejected(self):
-        with patch.object(hls, "_text", return_value="{}"):
-            with self.assertRaises(hls.HlsError):
-                hls.load("https://api.example/media/stream/hls", None)
+        with patch.object(hls, "_text", return_value="{}"), self.assertRaises(
+            hls.HlsError
+        ):
+            hls.load("https://api.example/media/stream/hls", None)
 
 
 @unittest.skipUnless(hls.Cipher, "нужен пакет cryptography")

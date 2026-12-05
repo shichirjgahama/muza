@@ -70,7 +70,7 @@ class ArchiveProvider(Provider):
         if best is None:
             return None
 
-        name, fmt = best
+        name = best[0]
         ext = name.rsplit(".", 1)[-1].lower()
         title = meta.get("metadata", {}).get("title") or doc.get("title") or name
 

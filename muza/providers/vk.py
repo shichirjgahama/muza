@@ -6,7 +6,8 @@ import requests
 
 from ..core.models import Track
 from ..core.provider import Provider, ProviderError, register
-from ..vk_links import VkRef, parse as parse_link
+from ..vk_links import VkRef
+from ..vk_links import parse as parse_link
 
 API_URL = "https://api.vk.com/method/"
 

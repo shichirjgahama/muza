@@ -9,7 +9,7 @@ from .models import Track
 if TYPE_CHECKING:
     from ..config import Settings
 
-_REGISTRY: dict[str, type["Provider"]] = {}
+_REGISTRY: dict[str, type[Provider]] = {}
 
 
 class Provider(ABC):
@@ -17,11 +17,11 @@ class Provider(ABC):
     name: str = ""
     title: str = ""
 
-    def __init__(self, settings: "Settings") -> None:
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
 
     @classmethod
-    def is_available(cls, settings: "Settings") -> tuple[bool, str]:
+    def is_available(cls, settings: Settings) -> tuple[bool, str]:
 
         return True, ""
 
@@ -45,7 +45,7 @@ def available_providers() -> dict[str, type[Provider]]:
     return dict(_REGISTRY)
 
 
-def create_provider(name: str, settings: "Settings") -> Provider:
+def create_provider(name: str, settings: Settings) -> Provider:
     cls = _REGISTRY.get(name)
     if cls is None:
         known = ", ".join(sorted(_REGISTRY)) or "нет"

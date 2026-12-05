@@ -4,7 +4,7 @@ import logging
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QThread, Signal, QUrl
+from PySide6.QtCore import QSize, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -39,7 +39,7 @@ from .theme import ACCENT, STYLESHEET, icon
 logger = logging.getLogger(__name__)
 
 
-def _fmt_duration(seconds: int | float | None) -> str:
+def _fmt_duration(seconds: float | None) -> str:
 
     try:
         total = max(0, int(seconds or 0))
@@ -52,7 +52,7 @@ def _fmt_duration(seconds: int | float | None) -> str:
     return f"{minutes}:{secs:02d}"
 
 
-def _fmt_size(value: int | float) -> str:
+def _fmt_size(value: float) -> str:
     value = max(0, float(value))
     if value >= 1024 * 1024:
         return f"{value / (1024 * 1024):.1f} МБ"

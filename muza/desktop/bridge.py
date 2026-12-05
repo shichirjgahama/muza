@@ -3,24 +3,24 @@ from __future__ import annotations
 import logging
 import threading
 import zlib
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import requests
 
-from .. import providers as _providers
 from ..audio.paths import sanitize
 from ..config import APP_DIR, Settings
 from ..core.models import Track
-from ..core.provider import ProviderError, available_providers, create_provider
 from ..downloader import Downloader
 from ..errors import MuzaError, NotFoundError, ValidationError
+from ..providers import available_providers, create_provider
+from ..providers.soundcloud import parse_link as parse_soundcloud_link
+from ..providers.yandex import parse_link as parse_yandex_link
 from ..storage.db import History
 from ..validation import require_text, validate_link
 from ..vk_links import parse as parse_link
-from ..providers.soundcloud import parse_link as parse_soundcloud_link
-from ..providers.yandex import parse_link as parse_yandex_link
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +145,8 @@ def _search(
             found.extend(
                 _register(track) for track in provider.search(query, limit=limit)
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("provider search failed: name=%s error=%s", name, exc)
             continue
 
     unique: dict[str, dict] = {}

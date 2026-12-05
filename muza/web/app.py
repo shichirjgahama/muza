@@ -13,14 +13,16 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .. import providers
 from ..config import Settings
 from ..core.models import Track
-from ..core.provider import ProviderError, available_providers, create_provider
+from ..core.provider import ProviderError
 from ..downloader import Downloader
 from ..errors import AccessError, MuzaError, NotFoundError, ValidationError
 from ..logging_setup import setup_logging
 from ..probe import run_checks
+from ..providers import available_providers, create_provider
+from ..providers.soundcloud import parse_link as parse_soundcloud_link
+from ..providers.yandex import parse_link as parse_yandex_link
 from ..storage.db import History
 from ..validation import (
     require_int,
@@ -30,15 +32,17 @@ from ..validation import (
     validate_track,
 )
 from ..vk_links import parse as parse_link
-from ..vk_token import VkTokenError, parse as parse_vk_token
-from ..yandex_token import YandexTokenError, parse as parse_yandex_token
-from ..providers.soundcloud import parse_link as parse_soundcloud_link
-from ..providers.yandex import parse_link as parse_yandex_link
+from ..vk_token import VkTokenError
+from ..vk_token import parse as parse_vk_token
+from ..yandex_token import YandexTokenError
+from ..yandex_token import parse as parse_yandex_token
 
 STATIC_DIR = Path(__file__).parent / "static"
 
 
 MAX_RESOLVE = 500
+MAX_SEARCH_LIMIT = 50
+LINK_RESOLVE_LIMIT = 100
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +190,12 @@ def create_app() -> FastAPI:
     setup_logging(state.settings, component="web")
     logger.info("web panel created: music_dir=%s", state.settings.music_dir)
 
+    _register_routes(app, state)
+    return app
+
+
+def _register_routes(app: FastAPI, state: State) -> None:
+
     @app.exception_handler(MuzaError)
     def handle_muza_error(_request: Request, exc: MuzaError) -> JSONResponse:
         error = _http_error(exc)
@@ -202,14 +212,17 @@ def create_app() -> FastAPI:
     @app.get("/api/providers")
     def list_providers() -> dict:
         settings = state.effective_settings()
-        providers = []
+        items = []
         for name, cls in sorted(available_providers().items()):
             ok, reason = cls.is_available(settings)
-            providers.append(
+            items.append(
                 {"name": name, "title": cls.title, "available": ok, "reason": reason}
             )
-        return {"providers": providers, "has_token": bool(settings.vk_token),
-                "has_yandex_token": bool(settings.yandex_token)}
+        return {
+            "providers": items,
+            "has_token": bool(settings.vk_token),
+            "has_yandex_token": bool(settings.yandex_token),
+        }
 
     @app.get("/api/settings")
     def settings_info() -> dict:
@@ -264,6 +277,22 @@ def create_app() -> FastAPI:
             "errors": [],
         }
 
+    def resolve_link_query(text: str, names: list[str], limit: int) -> dict | None:
+
+        parsers = (
+            ("soundcloud", parse_soundcloud_link),
+            ("yandex", parse_yandex_link),
+            ("vk", parse_link),
+        )
+        for name, parser in parsers:
+            if name not in names or parser(text) is None:
+                continue
+            try:
+                return resolve_response(text, max(limit, LINK_RESOLVE_LIMIT), 0)
+            except ProviderError as exc:
+                return {"tracks": [], "errors": [str(exc)]}
+        return None
+
     @app.get("/api/resolve")
     def resolve(url: str, limit: int = 100, offset: int = 0) -> dict:
         try:
@@ -286,27 +315,11 @@ def create_app() -> FastAPI:
         if not names:
             names = sorted(available_providers())
 
-        limit = max(1, min(limit, 50))
+        limit = max(1, min(limit, MAX_SEARCH_LIMIT))
 
-        if parse_soundcloud_link(q) is not None and (
-            not names or "soundcloud" in names
-        ):
-            try:
-                return resolve_response(q, max(limit, 100), 0)
-            except ProviderError as exc:
-                return {"tracks": [], "errors": [str(exc)]}
-
-        if parse_yandex_link(q) is not None and (not names or "yandex" in names):
-            try:
-                return resolve_response(q, max(limit, 100), 0)
-            except ProviderError as exc:
-                return {"tracks": [], "errors": [str(exc)]}
-
-        if parse_link(q) is not None and (not names or "vk" in names):
-            try:
-                return resolve_response(q, max(limit, 100), 0)
-            except ProviderError as exc:
-                return {"tracks": [], "errors": [str(exc)]}
+        resolved = resolve_link_query(q, names, limit)
+        if resolved is not None:
+            return resolved
 
         found: list[Track] = []
         errors: list[str] = []
@@ -445,5 +458,3 @@ def create_app() -> FastAPI:
 
         state.yandex_token_override = token.value or None
         return {"has_token": bool(token.value), "lifetime": token.lifetime}
-
-    return app

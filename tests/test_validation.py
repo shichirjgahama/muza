@@ -5,7 +5,13 @@ import unittest
 from pathlib import Path
 
 from muza.core.models import Track
-from muza.errors import AccessError, MuzaError, NotFoundError, StorageError, ValidationError
+from muza.errors import (
+    AccessError,
+    MuzaError,
+    NotFoundError,
+    StorageError,
+    ValidationError,
+)
 from muza.validation import (
     ensure_writable_dir,
     require_int,

@@ -7,7 +7,6 @@ from muza.config import Settings
 from muza.providers.vk import VKProvider, _artists, _cover_url
 from muza.vk_links import parse
 
-
 ITEM = {
     "artist": "Radiohead",
     "id": 456775490,

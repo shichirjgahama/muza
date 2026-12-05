@@ -48,6 +48,11 @@ def _cover(uri: str | None) -> str | None:
     return "https://" + uri.replace("%%", "400x400")
 
 
+def _xml_tag(xml: str, name: str) -> str | None:
+    match = re.search(rf"<{name}>(.*?)</{name}>", xml)
+    return match.group(1) if match else None
+
+
 def parse_link(url: str) -> tuple[str, str, str] | None:
 
     text = (url or "").strip()
@@ -301,12 +306,8 @@ class YandexProvider(Provider):
             except requests.RequestException:
                 continue
 
-            def tag(name: str) -> str | None:
-                match = re.search(rf"<{name}>(.*?)</{name}>", xml)
-                return match.group(1) if match else None
-
-            host, path = tag("host"), tag("path")
-            ts, sign = tag("ts"), tag("s")
+            host, path = _xml_tag(xml, "host"), _xml_tag(xml, "path")
+            ts, sign = _xml_tag(xml, "ts"), _xml_tag(xml, "s")
             if not path:
                 continue
 

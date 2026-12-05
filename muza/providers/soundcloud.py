@@ -20,10 +20,10 @@ USER_AGENT = (
 )
 
 TRACK_PATH = re.compile(
-    r"(?:m\.)?soundcloud\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.I
+    r"(?:m\.)?soundcloud\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE
 )
 SET_PATH = re.compile(
-    r"(?:m\.)?soundcloud\.com/([A-Za-z0-9_.-]+)/sets/([A-Za-z0-9_.-]+)", re.I
+    r"(?:m\.)?soundcloud\.com/([A-Za-z0-9_.-]+)/sets/([A-Za-z0-9_.-]+)", re.IGNORECASE
 )
 
 RESERVED = {
@@ -39,9 +39,9 @@ RESERVED = {
 }
 HYDRATE_BATCH = 50
 
-BITRATE = re.compile(r"(\d+)k", re.I)
+BITRATE = re.compile(r"(\d+)k", re.IGNORECASE)
 COVER_VARIANT = re.compile(
-    r"-(?:large|t\d+x\d+|crop|tiny|mini|small|badge)(?=\.)", re.I
+    r"-(?:large|t\d+x\d+|crop|tiny|mini|small|badge)(?=\.)", re.IGNORECASE
 )
 TITLE_SEPARATOR = re.compile(r"\s+-\s+")
 

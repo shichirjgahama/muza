@@ -15,15 +15,15 @@ from muza.vk_links import parse
 
 
 def make_track(**overrides) -> Track:
-    values = dict(
-        provider="demo",
-        provider_id="track-1",
-        title="Song",
-        artists=["Artist"],
-        album="Album",
-        track_number=3,
-        duration=125,
-    )
+    values = {
+        "provider": "demo",
+        "provider_id": "track-1",
+        "title": "Song",
+        "artists": ["Artist"],
+        "album": "Album",
+        "track_number": 3,
+        "duration": 125,
+    }
     values.update(overrides)
     return Track(**values)
 

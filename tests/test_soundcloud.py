@@ -320,14 +320,14 @@ class ClientIdTests(unittest.TestCase):
             self.assertEqual(cache.read_text(encoding="utf-8"), "OverrideClient123456")
 
     def test_bad_override_raises(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with patch.object(soundcloud_client, "validate", return_value=False):
-                with self.assertRaises(soundcloud_client.ClientIdError):
-                    soundcloud_client.discover(
-                        MagicMock(),
-                        cache_path=Path(tmp) / "client.txt",
-                        override="BadClient",
-                    )
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+            soundcloud_client, "validate", return_value=False
+        ), self.assertRaises(soundcloud_client.ClientIdError):
+            soundcloud_client.discover(
+                MagicMock(),
+                cache_path=Path(tmp) / "client.txt",
+                override="BadClient",
+            )
 
     def test_cached_value_is_reused(self):
         with tempfile.TemporaryDirectory() as tmp:

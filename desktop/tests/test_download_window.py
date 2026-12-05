@@ -9,8 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QDesktopServices
-    from PySide6.QtWidgets import QApplication, QPushButton, QProgressBar
-
+    from PySide6.QtWidgets import QApplication, QProgressBar, QPushButton
     from ui.download_window import DownloadWindow, _fmt_duration
 except ImportError:
     QApplication = QPushButton = QDesktopServices = Qt = QProgressBar = None

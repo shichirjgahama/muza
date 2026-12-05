@@ -9,9 +9,9 @@ from .provider import (
 
 __all__ = [
     "DownloadResult",
-    "Track",
     "Provider",
     "ProviderError",
+    "Track",
     "available_providers",
     "create_provider",
     "register",
