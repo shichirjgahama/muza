@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 from build_muza_reports import (
@@ -18,21 +17,7 @@ from build_muza_reports import (
 from docx import Document
 
 ROOT = Path(r"C:\Users\sound\muza")
-
-
-def commit_hash() -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"],
-        cwd=ROOT,
-        check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    return (result.stdout or "").strip() or "4889901"
-
-
-COMMIT = commit_hash()
+COMMIT = "aa4ff3f"
 
 CHECKED = [
     ["muza/web/app.py", "468", "FastAPI, маршруты, поиск, разбор ссылок, фоновые задачи"],
@@ -195,7 +180,7 @@ METRICS = [
     ["Исправимые автоматически", "36", "0"],
     ["Копии повторяющихся блоков", "6", "2"],
     ["Неиспользуемые импорты и переменные", "3", "0"],
-    ["Функции длиннее 80 строк", "3", "2"],
+    ["Функции длиннее 80 строк", "4", "3"],
     ["create_app, строк", "268", "8"],
     ["download, строк", "90", "47"],
     ["Неуспешные тесты", "0", "0"],

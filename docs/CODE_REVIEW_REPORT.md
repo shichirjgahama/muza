@@ -63,7 +63,7 @@
 | Тестируемость | 5 | 4 | 0 | 1 |
 | Итого | 43 | 40 | 1 | 2 |
 
-Не выполнен пункт RD-01: не все функции короче 50 строк. Крупными остаются _register_routes в web/app.py, _search в desktop/bridge.py и _run_download в cli.py. Причина и план исправления описаны в разделе 9.
+Не выполнен пункт RD-01: не все функции короче 50 строк. Крупными остаются, например, _register_routes в web/app.py, _search_page в desktop/ui/download_window.py, _search в desktop/bridge.py и _run_download в cli.py. Причина и план исправления описаны в разделе 9.
 
 ## 4. Обнаруженные проблемы
 
