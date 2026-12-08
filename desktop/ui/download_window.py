@@ -336,6 +336,13 @@ class DownloadWindow(QMainWindow):
         search_row.addWidget(find)
         card_layout.addLayout(search_row)
 
+        hint = QLabel(
+            "Поддерживается запрос или ссылка: VK Музыка, Яндекс Музыка, SoundCloud"
+        )
+        hint.setObjectName("searchHint")
+        hint.setWordWrap(True)
+        card_layout.addWidget(hint)
+
         options = QHBoxLayout()
         size_box = QFrame()
         size_box.setObjectName("pageSize")

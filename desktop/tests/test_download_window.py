@@ -117,6 +117,12 @@ class DownloadWindowTests(unittest.TestCase):
             "Яндекс Музыка · Плейлист · 367 треков",
         )
 
+    def test_search_hint_mentions_supported_sources(self):
+        hint = self.window.findChild(QLabel, "searchHint")
+        self.assertIsNotNone(hint)
+        self.assertIn("SoundCloud", hint.text())
+        self.assertIn("Яндекс Музыка", hint.text())
+
     def test_download_button_tracks_selection(self):
         with patch("muza.desktop.bridge.api", return_value={"data": FOUND}):
             self.window.query.setText("radiohead")
