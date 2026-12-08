@@ -73,6 +73,65 @@ def _deezer(path: str, **params) -> dict:
         return {}
 
 
+def _search_yandex(query: str, limit: int, offset: int) -> dict:
+    validate_link(query)
+    result = yandex_collection(query, limit=limit, offset=offset)
+    if result.get("error"):
+        return {"data": [], "total": 0, "error": result["error"]}
+    return {
+        "data": result["data"],
+        "total": result["total"],
+        "next_offset": result["next_offset"],
+        "collection": {
+            "title": result.get("title") or "Без названия",
+            "kind": result.get("kind") or "playlist",
+            "provider": result.get("provider") or "yandex",
+            "total": result["total"],
+        },
+    }
+
+
+def _search_soundcloud(query: str, limit: int, offset: int) -> dict:
+    try:
+        validate_link(query)
+        provider = create_provider("soundcloud", _settings())
+        resolved = provider.resolve_collection(query, limit=limit, offset=offset)
+        return {
+            "data": [_register(track) for track in resolved.tracks],
+            "total": resolved.total,
+            "next_offset": resolved.next_offset,
+            "collection": {
+                "title": resolved.title or "Без названия",
+                "kind": resolved.kind,
+                "provider": "soundcloud",
+                "total": resolved.total,
+            },
+        }
+    except MuzaError as exc:
+        logger.warning("soundcloud search rejected: %s", exc)
+        return {"data": [], "total": 0, "error": exc.user_text()}
+
+
+def _search_vk(query: str, limit: int) -> dict | None:
+    ref = parse_link(query)
+    if ref is None:
+        return None
+    try:
+        if "http" in query.lower():
+            validate_link(query)
+        provider = create_provider("vk", _settings())
+        resolved = provider.resolve_ref(ref, limit=max(limit, 100))
+        found = [_register(track) for track in resolved.tracks]
+        return {
+            "data": found,
+            "total": len(found),
+            "warning": f"VK: {resolved.title or ''}, {resolved.total} треков",
+        }
+    except MuzaError as exc:
+        logger.warning("vk search rejected: %s", exc)
+        return {"data": [], "total": 0, "error": exc.user_text()}
+
+
 def _search(
     query: str,
     limit: int,
@@ -80,63 +139,20 @@ def _search(
     offset: int = 0,
 ) -> dict:
     query = require_text(query, "Поисковый запрос", max_length=200)
-    found: list[dict] = []
     names = providers if providers is not None else sorted(available_providers())
 
     if parse_yandex_link(query) is not None and "yandex" in names:
-        validate_link(query)
-        result = yandex_collection(query, limit=limit, offset=offset)
-        if result.get("error"):
-            return {"data": [], "total": 0, "error": result["error"]}
-        return {
-            "data": result["data"],
-            "total": result["total"],
-            "next_offset": result["next_offset"],
-            "collection": {
-                "title": result.get("title") or "Без названия",
-                "kind": result.get("kind") or "playlist",
-                "provider": result.get("provider") or "yandex",
-                "total": result["total"],
-            },
-        }
+        return _search_yandex(query, limit, offset)
 
     if parse_soundcloud_link(query) is not None and "soundcloud" in names:
-        try:
-            validate_link(query)
-            provider = create_provider("soundcloud", _settings())
-            resolved = provider.resolve_collection(query, limit=limit, offset=offset)
-            return {
-                "data": [_register(track) for track in resolved.tracks],
-                "total": resolved.total,
-                "next_offset": resolved.next_offset,
-                "collection": {
-                    "title": resolved.title or "Без названия",
-                    "kind": resolved.kind,
-                    "provider": "soundcloud",
-                    "total": resolved.total,
-                },
-            }
-        except MuzaError as exc:
-            logger.warning("soundcloud search rejected: %s", exc)
-            return {"data": [], "total": 0, "error": exc.user_text()}
+        return _search_soundcloud(query, limit, offset)
 
-    ref = parse_link(query)
-    if ref is not None and "vk" in names and "vk" in available_providers():
-        try:
-            if "http" in query.lower():
-                validate_link(query)
-            provider = create_provider("vk", _settings())
-            resolved = provider.resolve_ref(ref, limit=max(limit, 100))
-            found = [_register(track) for track in resolved.tracks]
-            return {
-                "data": found,
-                "total": len(found),
-                "warning": f"VK: {resolved.title or ''}, {resolved.total} треков",
-            }
-        except MuzaError as exc:
-            logger.warning("vk search rejected: %s", exc)
-            return {"data": [], "total": 0, "error": exc.user_text()}
+    if "vk" in names and "vk" in available_providers():
+        result = _search_vk(query, limit)
+        if result is not None:
+            return result
 
+    found: list[dict] = []
     for name in names:
         if name not in available_providers():
             continue
