@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,42 @@ from .yandex_token import parse_safe as parse_yandex_token
 load_dotenv()
 
 APP_DIR = Path(os.getenv("MUZA_HOME") or Path.home() / ".muza")
+DESKTOP_SETTINGS = APP_DIR / "desktop.json"
+
+
+def load_desktop_settings() -> dict:
+    try:
+        data = json.loads(DESKTOP_SETTINGS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def apply_desktop_settings() -> None:
+    data = load_desktop_settings()
+    mapping = {
+        "vk_token": "VK_TOKEN",
+        "yandex_token": "YANDEX_TOKEN",
+        "music_dir": "MUZA_MUSIC_DIR",
+    }
+    for key, name in mapping.items():
+        value = str(data.get(key) or "").strip()
+        if value and not os.getenv(name):
+            os.environ[name] = value
+
+
+def save_desktop_settings(**values: str) -> None:
+    data = load_desktop_settings()
+    for key, value in values.items():
+        data[key] = str(value).strip()
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    DESKTOP_SETTINGS.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    try:
+        os.chmod(DESKTOP_SETTINGS, 0o600)
+    except OSError:
+        pass
 
 
 def _int(name: str, default: int) -> int:

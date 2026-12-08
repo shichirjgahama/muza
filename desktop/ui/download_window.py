@@ -29,7 +29,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from muza.config import APP_DIR, Settings
+from muza.config import (
+    APP_DIR,
+    Settings,
+    apply_desktop_settings,
+    save_desktop_settings,
+)
 from muza.desktop import bridge
 from muza.logging_setup import setup_logging, shutdown_logging
 from muza.storage.db import History
@@ -204,6 +209,7 @@ class DownloadWindow(QMainWindow):
         self.setWindowTitle("muza, менеджер загрузок")
         self.resize(1180, 760)
         self.setStyleSheet(STYLESHEET)
+        apply_desktop_settings()
         self.settings = Settings()
         self.desktop_db = APP_DIR / "desktop.db"
         self.results: dict[str, dict] = {}
@@ -561,12 +567,14 @@ class DownloadWindow(QMainWindow):
         dir_holder.setLayout(dir_row)
         field("Папка загрузок", dir_holder)
 
-        save = QPushButton("Сохранить на сессию")
+        save = QPushButton("Сохранить")
         save.setObjectName("primaryButton")
         save.clicked.connect(self.save_settings)
         form.addWidget(save, alignment=Qt.AlignLeft)
 
-        hint = QLabel("Для постоянного хранения добавьте значения в файл .env.")
+        hint = QLabel(
+            "Значения сохраняются в файл настроек и применяются при следующем запуске."
+        )
         hint.setObjectName("emptyHint")
         form.addWidget(hint)
         form.addStretch()
@@ -857,11 +865,17 @@ class DownloadWindow(QMainWindow):
             self.dir_field.setText(chosen)
 
     def save_settings(self) -> None:
-        os.environ["VK_TOKEN"] = self.vk_field.text().strip()
-        os.environ["YANDEX_TOKEN"] = self.yandex_field.text().strip()
-        os.environ["MUZA_MUSIC_DIR"] = self.dir_field.text().strip()
+        values = {
+            "vk_token": self.vk_field.text().strip(),
+            "yandex_token": self.yandex_field.text().strip(),
+            "music_dir": self.dir_field.text().strip(),
+        }
+        os.environ["VK_TOKEN"] = values["vk_token"]
+        os.environ["YANDEX_TOKEN"] = values["yandex_token"]
+        os.environ["MUZA_MUSIC_DIR"] = values["music_dir"]
+        save_desktop_settings(**values)
         self.settings = Settings()
-        QMessageBox.information(self, "Настройки", "Значения применены на эту сессию.")
+        QMessageBox.information(self, "Настройки", "Настройки сохранены.")
 
 
 def main() -> None:

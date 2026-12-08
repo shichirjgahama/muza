@@ -9,10 +9,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QDesktopServices
-    from PySide6.QtWidgets import QApplication, QLabel, QProgressBar, QPushButton
+    from PySide6.QtWidgets import (
+        QApplication,
+        QLabel,
+        QMessageBox,
+        QProgressBar,
+        QPushButton,
+    )
     from ui.download_window import DownloadWindow, _fmt_duration
 except ImportError:
     QApplication = QPushButton = QDesktopServices = Qt = QProgressBar = None
+    QLabel = QMessageBox = None
     DownloadWindow = _fmt_duration = None
 
 
@@ -205,6 +212,19 @@ class DownloadWindowTests(unittest.TestCase):
         self.assertEqual(api.call_args.kwargs["offset"], 1)
         self.assertEqual(self.window.table.rowCount(), 2)
         self.assertFalse(self.window.more_button.isEnabled())
+
+    def test_save_settings_writes_file(self):
+        self.window.vk_field.setText("vk-token")
+        self.window.dir_field.setText("C:/Music")
+        with (
+            patch("ui.download_window.save_desktop_settings") as save,
+            patch.object(QMessageBox, "information", return_value=None),
+        ):
+            self.window.save_settings()
+        save.assert_called_once()
+        values = save.call_args.kwargs
+        self.assertEqual(values["vk_token"], "vk-token")
+        self.assertEqual(values["music_dir"], "C:/Music")
 
     def test_search_without_selection_downloads_nothing(self):
         with patch("muza.desktop.bridge.api", return_value={"data": FOUND}):
