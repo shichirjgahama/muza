@@ -14,7 +14,7 @@ import build_day10_assets as base
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs" / "report-assets" / "diagrams"
 TEMP = Path(r"C:\Users\sound\AppData\Local\Temp\opencode")
-CLEAN = TEMP / "muza-clean"
+CLEAN = TEMP / "muza-full"
 base.ROOT = ROOT
 base.OUT = OUT
 base.TEMP = TEMP
@@ -130,17 +130,25 @@ def main() -> None:
     env = {"MUZA_HOME": home}
     version = run([str(clean_python), "-m", "muza", "--version"], extra_env=env)
     help_lines = run([str(clean_python), "-m", "muza", "--help"], extra_env=env)
+    show = run([str(clean_python), "-m", "pip", "show", "muza"], extra_env=env)
+    check = run([str(clean_python), "-m", "pip", "check"], extra_env=env)
     providers = run([str(clean_python), "-m", "muza", "providers"], extra_env=env)
     history = run([str(clean_python), "-m", "muza", "history", "-n", "2"], extra_env=env)
     base.terminal(
         "day14-install-check.png",
-        "Проверка установки в отдельном окружении",
+        "Проверка установки в чистом окружении",
         [
-            "> .venv\\Scripts\\python.exe -m muza --version",
+            "> python -m pip show muza",
+            *show[:6],
+            "",
+            "> python -m pip check",
+            *check,
+            "",
+            "> python -m muza --version",
             *version,
             "",
-            "> .venv\\Scripts\\python.exe -m muza --help",
-            *help_lines[:12],
+            "> python -m muza --help",
+            *help_lines[:8],
         ],
         wrap=105,
         size=18,
