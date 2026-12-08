@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from muza import __version__
 from muza.config import (
     APP_DIR,
     Settings,
@@ -249,7 +250,7 @@ class DownloadWindow(QMainWindow):
         app_title = QLabel("muza")
         app_title.setObjectName("appTitle")
         brand.addWidget(app_title)
-        version = QLabel("v0.1")
+        version = QLabel(f"v{__version__}")
         version.setObjectName("version")
         brand.addWidget(version)
         layout.addLayout(brand)
