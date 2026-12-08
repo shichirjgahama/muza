@@ -209,6 +209,12 @@ def main() -> None:
     body(doc, "Руководство содержит семь основных функций и четыре подробных сценария, что превышает минимальные требования. Добавлено более пяти скриншотов интерфейса с пояснениями. Инструкция по установке проверена в отдельном окружении, запуск и основные команды работают.")
     body(doc, "Документация позволяет другому человеку самостоятельно установить, запустить и использовать muza без устных объяснений разработчика. Следующий этап: подготовка итоговой презентации и текста выступления для защиты проекта.")
 
+    head(doc, "11. Ссылки")
+    body(doc, "Репозиторий проекта: https://github.com/shichirjgahama/muza")
+    body(doc, "Релиз 1.0.0: https://github.com/shichirjgahama/muza/releases/tag/v1.0.0")
+    body(doc, "Страница проекта: https://shichirjgahama.github.io/muza/")
+    body(doc, "Документация: docs/USER_GUIDE.md, docs/INSTALLATION_GUIDE.md, docs/TROUBLESHOOTING.md, README.md.")
+
     head(doc, "Приложение. Ответы на контрольные вопросы")
     for index, (question, answer) in enumerate(CONTROL, 1):
         body(doc, f"{index}. {question}")
