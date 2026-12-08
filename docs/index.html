@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>muza 1.0.0, загрузчик музыки</title>
+<style>
+  :root {
+    --bg: #0d0d12;
+    --card: #17171f;
+    --line: #2a2a36;
+    --text: #f0f0f3;
+    --muted: #9a9aa8;
+    --accent: #8e93ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at 20% 0%, #1d1d35 0%, var(--bg) 45%);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 48px 24px 72px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { font-size: 28px; font-weight: 800; letter-spacing: 0.5px; }
+  .logo span { color: var(--accent); }
+  .badge {
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px;
+    color: var(--muted); font-size: 13px;
+  }
+  h1 { font-size: 44px; line-height: 1.15; margin: 56px 0 16px; }
+  h1 em { color: var(--accent); font-style: normal; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 720px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 48px; }
+  .btn {
+    display: inline-block; padding: 12px 20px; border-radius: 10px;
+    text-decoration: none; font-weight: 600; border: 1px solid var(--line);
+    color: var(--text); background: var(--card);
+  }
+  .btn.primary { background: var(--accent); color: #101018; border-color: var(--accent); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  h2 { margin: 56px 0 16px; font-size: 26px; }
+  code, pre {
+    font-family: "Cascadia Code", Consolas, monospace;
+    background: #101018; border: 1px solid var(--line); border-radius: 8px;
+  }
+  code { padding: 2px 6px; font-size: 13px; }
+  pre { padding: 16px; overflow-x: auto; font-size: 13px; color: #d7d7e0; }
+  .note {
+    border-left: 3px solid var(--accent); background: #151522;
+    padding: 14px 18px; border-radius: 0 10px 10px 0; color: var(--muted);
+  }
+  footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">mu<span>za</span></div>
+    <div class="badge">v1.0.0, стабильный релиз</div>
+  </header>
+
+  <h1>Музыка сохраняется <em>локально</em></h1>
+  <p class="lead">
+    muza это загрузчик музыки с подключаемыми источниками. Поиск по нескольким
+    сервисам, понятные имена файлов, теги, обложки и история загрузок.
+    Без встроенного плеера и без стриминга.
+  </p>
+
+  <div class="actions">
+    <a class="btn primary" href="https://github.com/shichirjgahama/muza">Открыть репозиторий</a>
+    <a class="btn" href="https://github.com/shichirjgahama/muza/releases/tag/v1.0.0">Релиз 1.0.0</a>
+    <a class="btn" href="https://github.com/shichirjgahama/muza/blob/main/docs/INSTALLATION_GUIDE.md">Установка</a>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Несколько источников</h3>
+      <p>VK Музыка, Яндекс Музыка, SoundCloud, Audius, Jamendo и YouTube в одном интерфейсе.</p>
+    </div>
+    <div class="card">
+      <h3>Три интерфейса</h3>
+      <p>CLI для скриптов, локальная веб-панель и десктопный менеджер загрузок на PySide6.</p>
+    </div>
+    <div class="card">
+      <h3>Порядок в библиотеке</h3>
+      <p>Шаблоны путей, санитайзинг имён, теги, обложки и история в SQLite.</p>
+    </div>
+    <div class="card">
+      <h3>Без обхода защиты</h3>
+      <p>Только обычное скачивание доступных файлов. Без DRM, логина, капчи и 2FA.</p>
+    </div>
+  </div>
+
+  <h2>Быстрый старт</h2>
+  <pre>git clone https://github.com/shichirjgahama/muza.git
+cd muza
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[web,hls]"
+python -m muza search "lofi" -p audius -n 5</pre>
+
+  <h2>Почему приложение не работает прямо на этой странице</h2>
+  <p class="note">
+    GitHub Pages отдаёт только статические файлы. muza это Python-приложение:
+    ему нужны интерпретатор Python, локальные зависимости, файловая система для
+    сохранения музыки и SQLite для истории. Поэтому на странице опубликованы
+    описание проекта и документация, а само приложение запускается локально по
+    инструкции из репозитория.
+  </p>
+
+  <h2>Документация</h2>
+  <div class="grid">
+    <div class="card">
+      <h3><a href="https://github.com/shichirjgahama/muza/blob/main/docs/USER_GUIDE.md">Руководство пользователя</a></h3>
+      <p>Поиск, выбор треков, загрузка, настройки и история.</p>
+    </div>
+    <div class="card">
+      <h3><a href="https://github.com/shichirjgahama/muza/blob/main/docs/INSTALLATION_GUIDE.md">Установка</a></h3>
+      <p>Windows, Linux и macOS, виртуальное окружение и проверка запуска.</p>
+    </div>
+    <div class="card">
+      <h3><a href="https://github.com/shichirjgahama/muza/blob/main/docs/TROUBLESHOOTING.md">Решение проблем</a></h3>
+      <p>Типовые ошибки, токены, сеть, права на папку и кодировка.</p>
+    </div>
+  </div>
+
+  <footer>
+    muza 1.0.0, 07.12.2026. Учебный проект, производственная практика.
+  </footer>
+</div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 [project]
 name = "muza"
-version = "0.1.0"
+version = "1.0.0"
 description = "Загрузчик музыки с подключаемыми источниками"
 requires-python = ">=3.10"
 dependencies = [
