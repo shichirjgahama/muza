@@ -65,6 +65,10 @@ QLabel#emptyTitle {{
 QLabel#emptyHint {{
     color: #777782;
 }}
+QLabel#searchHint {{
+    font-size: 11px;
+    color: #777782;
+}}
 QLabel#fieldLabel {{
     font-size: 11px;
     font-weight: 700;
