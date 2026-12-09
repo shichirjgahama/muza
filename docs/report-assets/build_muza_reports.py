@@ -72,7 +72,7 @@ def caption(doc, text):
 
 
 def bullet(doc, text):
-    p = doc.add_paragraph(style="List Paragraph")
+    p = doc.add_paragraph(style="List Bullet")
     p.paragraph_format.space_after = Pt(3)
     p.paragraph_format.line_spacing = 1.42
     r = p.add_run(text)
@@ -136,9 +136,25 @@ def table(doc, header, rows, widths=None):
         for i, value in enumerate(row):
             cell_text(cells[i], value)
     if widths:
+        layout = OxmlElement("w:tblLayout")
+        layout.set(qn("w:type"), "fixed")
+        t._tbl.tblPr.append(layout)
+        for i, w in enumerate(widths):
+            t.columns[i].width = Cm(w)
         for row in t.rows:
             for i, w in enumerate(widths):
                 row.cells[i].width = Cm(w)
+    header_row = t.rows[0]._tr.get_or_add_trPr()
+    repeat = OxmlElement("w:tblHeader")
+    repeat.set(qn("w:val"), "true")
+    header_row.append(repeat)
+    for cell in t.rows[0].cells:
+        for paragraph in cell.paragraphs:
+            paragraph.paragraph_format.keep_with_next = True
+    for row in t.rows:
+        props = row._tr.get_or_add_trPr()
+        if props.find(qn("w:cantSplit")) is None:
+            props.append(OxmlElement("w:cantSplit"))
     doc.add_paragraph().paragraph_format.space_after = Pt(0)
     return t
 
