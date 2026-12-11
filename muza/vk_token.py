@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs
 
-from .errors import AccessError
+from .errors import ValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +28,7 @@ def _validate(value: str) -> str:
 ENV_PREFIXES = ("VK_TOKEN=", "VK_ACCESS_TOKEN=")
 
 
-class VkTokenError(AccessError):
+class VkTokenError(ValidationError):
     pass
 
 

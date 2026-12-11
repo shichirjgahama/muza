@@ -1,15 +1,32 @@
 from __future__ import annotations
 
+import logging
+import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs
 
-from .errors import AccessError
+from .errors import ValidationError
+
+logger = logging.getLogger(__name__)
+
+TOKEN_RE = re.compile(r"^(?:y0_[A-Za-z0-9._-]+|[A-Za-z0-9._-]{32,})$")
 
 ENV_PREFIXES = ("YANDEX_TOKEN=", "YANDEX_MUSIC_TOKEN=")
 
 
-class YandexTokenError(AccessError):
+class YandexTokenError(ValidationError):
     pass
+
+
+def _validate(value: str) -> str:
+    value = value.strip()
+    if not value:
+        return value
+    if not TOKEN_RE.match(value):
+        raise YandexTokenError(
+            "токен Яндекс Музыки имеет неверный формат: ожидается строка вида y0_..."
+        )
+    return value
 
 
 @dataclass(frozen=True)
@@ -61,12 +78,13 @@ def parse(raw: str | None) -> YandexToken:
                 "в строке нет access_token, скопируйте адрес целиком "
                 "после подтверждения доступа или сам токен"
             )
-        return YandexToken(text)
+        return YandexToken(_validate(text))
 
     params = parse_qs(payload, keep_blank_values=True)
     value = (params.get("access_token") or [""])[0].strip()
     if not value:
         raise YandexTokenError("параметр access_token пустой")
+    value = _validate(value)
 
     expires_raw = (params.get("expires_in") or [""])[0]
     try:
@@ -81,5 +99,6 @@ def parse_safe(raw: str | None) -> YandexToken:
 
     try:
         return parse(raw)
-    except YandexTokenError:
+    except YandexTokenError as exc:
+        logger.warning("токен Яндекс Музыки проигнорирован: %s", exc)
         return YandexToken("")

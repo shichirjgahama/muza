@@ -13,6 +13,8 @@ from muza.errors import MuzaError, ValidationError
 from muza.providers.archive import ArchiveProvider
 from muza.validation import validate_track
 from muza.vk_token import VkTokenError, parse
+from muza.yandex_token import YandexTokenError
+from muza.yandex_token import parse as parse_yandex
 
 try:
     from muza.web.app import _resolve_out_dir
@@ -56,6 +58,19 @@ class VkTokenFormatTests(unittest.TestCase):
 
     def test_empty_token_is_allowed(self):
         self.assertEqual(parse("").value, "")
+
+
+class YandexTokenFormatTests(unittest.TestCase):
+    def test_oauth_token_is_accepted(self):
+        self.assertEqual(parse_yandex("y0_ABC-123_xyz").value, "y0_ABC-123_xyz")
+
+    def test_long_token_is_accepted(self):
+        value = "a" * 40
+        self.assertEqual(parse_yandex(value).value, value)
+
+    def test_garbage_is_rejected(self):
+        with self.assertRaises(YandexTokenError):
+            parse_yandex("garbage")
 
 
 class SearchErrorTests(unittest.TestCase):
