@@ -11,6 +11,7 @@ except ImportError:
     def load_dotenv(*_args, **_kwargs) -> bool:
         return False
 
+from .errors import ValidationError
 from .vk_token import parse_safe as parse_vk_token
 from .yandex_token import parse_safe as parse_yandex_token
 
@@ -56,10 +57,15 @@ def save_desktop_settings(**values: str) -> None:
 
 
 def _int(name: str, default: int) -> int:
-    try:
-        return int(os.getenv(name, default))
-    except (TypeError, ValueError):
+    raw = os.getenv(name)
+    if raw is None or raw == "":
         return default
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        raise ValidationError(
+            f"Переменная {name} должна быть целым числом, получено: {raw!r}"
+        ) from None
 
 
 @dataclass

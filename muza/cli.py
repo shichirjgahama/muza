@@ -21,7 +21,7 @@ from rich.table import Table
 from . import __version__
 from .config import Settings
 from .core.models import DownloadResult, Track
-from .core.provider import ProviderError
+from .core.provider import ProviderError, search_many
 from .downloader import Downloader
 from .errors import MuzaError
 from .logging_setup import setup_logging, shutdown_logging
@@ -126,8 +126,12 @@ def main(argv: list[str] | None = None) -> int:
     _setup_console()
     parser = _build_parser()
     args = parser.parse_args(argv)
-    settings = Settings()
     console = Console()
+    try:
+        settings = Settings()
+    except MuzaError as exc:
+        console.print(f"[bold red]{exc.user_text()}[/]")
+        return 1
     setup_logging(settings, component="cli")
     logger.info(
         "application started: command=%s argv=%s",
@@ -187,11 +191,15 @@ def _cmd_providers(settings: Settings, console: Console) -> int:
         ok, reason = cls.is_available(settings)
         total += 1
         available += int(ok)
-        status = "[green]доступен[/]" if ok else f"[yellow]нужна настройка: {reason}[/]"
+        status = "[green]настроен[/]" if ok else f"[yellow]нужна настройка: {reason}[/]"
         table.add_row(name, cls.title, status)
 
     console.print(table)
-    logger.info("providers listed: total=%d available=%d", total, available)
+    console.print(
+        "[dim]Статус показывает готовность настройки. "
+        "Сетевую доступность проверяет поиск.[/]"
+    )
+    logger.info("providers listed: total=%d configured=%d", total, available)
     return 0
 
 
@@ -467,12 +475,8 @@ def _search_tracks(
 
     ref = parse_link(query)
     if ref is not None and (not provider_names or "vk" in provider_names):
-        try:
-            provider = create_provider("vk", settings)
-            resolved = provider.resolve_ref(ref, limit=max(limit, 100))
-        except ProviderError as exc:
-            console.print(f"[yellow]![/] {exc}")
-            return []
+        provider = create_provider("vk", settings)
+        resolved = provider.resolve_ref(ref, limit=max(limit, 100))
         console.print(
             f"[dim]VK · {resolved.title or '-'}: показано {len(resolved.tracks)} "
             f"из {resolved.total}[/]"
@@ -480,24 +484,18 @@ def _search_tracks(
         return resolved.tracks
 
     names = provider_names or sorted(available_providers())
-    tracks: list[Track] = []
+    tracks, errors = search_many(settings, names, query, limit)
 
-    for name in names:
-        try:
-            provider = create_provider(name, settings)
-        except ProviderError as exc:
-            console.print(f"[yellow]![/] {exc}")
-            continue
-        try:
-            found = provider.search(query, limit=limit)
-        except ProviderError as exc:
-            logger.warning("search failed: provider=%s error=%s", name, exc)
-            console.print(f"[yellow]![/] {name}: {exc}")
-            continue
-        logger.debug(
-            "search finished: provider=%s query=%r results=%d", name, query, len(found)
+    if not tracks and len(errors) >= len(names):
+        for error in errors:
+            logger.warning("search failed: %s", error)
+        raise ProviderError(
+            "Поиск не выполнен. " + "; ".join(errors)
         )
-        tracks.extend(found)
+
+    for error in errors:
+        logger.warning("search failed: %s", error)
+        console.print(f"[yellow]![/] {error}")
 
     logger.info(
         "search finished: query=%r providers=%s results=%d",

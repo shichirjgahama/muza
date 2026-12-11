@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import hashlib
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from urllib.parse import quote
 
 import requests
 
 from ..core.models import Track
 from ..core.provider import Provider, ProviderError, register
+
+logger = logging.getLogger(__name__)
 
 SEARCH_URL = "https://archive.org/advancedsearch.php"
 METADATA_URL = "https://archive.org/metadata/{identifier}"
@@ -43,14 +50,38 @@ class ArchiveProvider(Provider):
             raise ProviderError(f"Internet Archive: ошибка поиска ({exc})") from exc
 
         docs = (payload.get("response") or {}).get("docs") or []
+        if not docs:
+            return []
+
+        workers = max(1, min(8, self.settings.workers, len(docs)))
+        budget = max(1, min(self.settings.timeout, 15))
+        per_request = max(1, min(self.settings.timeout, 8))
+        deadline = time.monotonic() + budget
         tracks: list[Track] = []
-        for doc in docs:
-            track = self._resolve_item(doc)
-            if track is not None:
-                tracks.append(track)
+        pool = ThreadPoolExecutor(
+            max_workers=workers, thread_name_prefix="muza-archive"
+        )
+        try:
+            futures = [
+                pool.submit(self._resolve_item, doc, per_request) for doc in docs
+            ]
+            for future in as_completed(
+                futures, timeout=max(0.1, deadline - time.monotonic())
+            ):
+                try:
+                    track = future.result()
+                except Exception as exc:
+                    logger.warning("archive item failed: %s", exc)
+                    continue
+                if track is not None:
+                    tracks.append(track)
+        except FutureTimeoutError:
+            pass
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
         return tracks
 
-    def _resolve_item(self, doc: dict) -> Track | None:
+    def _resolve_item(self, doc: dict, timeout: int | None = None) -> Track | None:
 
         identifier = doc.get("identifier")
         if not identifier:
@@ -59,7 +90,7 @@ class ArchiveProvider(Provider):
         try:
             response = self._session.get(
                 METADATA_URL.format(identifier=identifier),
-                timeout=self.settings.timeout,
+                timeout=timeout or self.settings.timeout,
             )
             response.raise_for_status()
             meta = response.json()
@@ -76,7 +107,9 @@ class ArchiveProvider(Provider):
 
         return Track(
             provider=self.name,
-            provider_id=f"{identifier}/{name}",
+            provider_id=hashlib.sha1(
+                f"{identifier}/{name}".encode()
+            ).hexdigest(),
             title=str(title),
             artists=_as_list(doc.get("creator")),
             album="Internet Archive",

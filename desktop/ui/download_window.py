@@ -374,7 +374,10 @@ class DownloadWindow(QMainWindow):
             box = QCheckBox(source["title"])
             box.setObjectName("sourceChip")
             box.setChecked(True)
-            box.setToolTip(source.get("reason") or "Источник доступен")
+            box.setToolTip(
+                source.get("reason")
+                or "Источник настроен. Доступность проверяется при запросе."
+            )
             self.sources_row.addWidget(box)
             self.source_checks[source["name"]] = box
         self.sources_row.addStretch()

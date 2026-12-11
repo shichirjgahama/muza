@@ -42,19 +42,21 @@ async function loadProviders() {
 
   for (const provider of data.providers) {
     const chip = document.createElement("label");
-    chip.className = "chip" + (provider.available ? "" : " off");
+    chip.className = "chip" + (provider.configured ? "" : " off");
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.value = provider.name;
-    checkbox.checked = provider.available;
-    checkbox.disabled = !provider.available;
+    checkbox.checked = provider.configured;
+    checkbox.disabled = !provider.configured;
 
     const text = document.createElement("span");
     text.textContent = provider.title;
 
     chip.append(checkbox, text);
-    if (!provider.available) chip.title = provider.reason;
+    chip.title = provider.configured
+      ? "Источник настроен. Доступность сети проверяется при поиске."
+      : provider.reason;
     box.append(chip);
   }
 
@@ -231,7 +233,12 @@ async function loadMyMusic() {
 
 async function doSearch() {
   const query = $("query").value.trim();
-  if (!query) return;
+  if (!query) {
+    $("searchErrors").replaceChildren();
+    showError($("searchErrors"), "Введите запрос: исполнителя или название трека");
+    $("query").focus();
+    return;
+  }
 
   if (/vk\.(?:ru|com)\/(?:audio|music)/.test(query)) {
     $("link").value = query;
@@ -242,6 +249,11 @@ async function doSearch() {
   const names = [...document.querySelectorAll("#providers input:checked")].map(
     (checkbox) => checkbox.value
   );
+  if (names.length === 0) {
+    $("searchErrors").replaceChildren();
+    showError($("searchErrors"), "Выберите хотя бы один настроенный источник");
+    return;
+  }
   const limit = $("limit").value || 5;
 
   $("search").disabled = true;
@@ -258,6 +270,9 @@ async function doSearch() {
     updateExpandButtons();
     showLinkInfo("");
     for (const message of data.errors) showError($("searchErrors"), message);
+    if (data.tracks.length === 0 && data.errors.length === 0) {
+      showError($("searchErrors"), "Ничего не найдено, попробуйте другой запрос");
+    }
   } catch (error) {
     showError($("searchErrors"), error.message);
   } finally {
@@ -451,7 +466,9 @@ async function saveToken() {
     await loadProviders();
     if (data.has_token) {
       const owner = data.user_id ? `id ${data.user_id}, ` : "";
-      $("jobStatus").textContent = `токен применён (${owner}${data.lifetime})`;
+      $("jobStatus").textContent =
+        `токен сохранён (${owner}${data.lifetime}); доступ не проверялся, ` +
+        "нажмите «Проверить методы VK»";
     } else {
       $("jobStatus").textContent = "токен очищен";
     }
@@ -471,7 +488,7 @@ async function saveYandexToken() {
     $("yandexToken").value = "";
     await loadProviders();
     $("jobStatus").textContent = data.has_token
-      ? `токен Яндекс Музыки применён (${data.lifetime})`
+      ? `токен Яндекс Музыки сохранён (${data.lifetime}); доступ не проверялся`
       : "токен Яндекс Музыки очищен";
   } catch (error) {
     $("jobStatus").textContent = error.message;

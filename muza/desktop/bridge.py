@@ -249,7 +249,7 @@ def sources() -> list[dict]:
             {
                 "name": name,
                 "title": cls.title,
-                "available": True,
+                "configured": True,
                 "reason": reason,
             }
         )

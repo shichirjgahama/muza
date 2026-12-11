@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from typing import TYPE_CHECKING
 
 from ..errors import ProviderError
@@ -54,3 +56,37 @@ def create_provider(name: str, settings: Settings) -> Provider:
     if not ok:
         raise ProviderError(f"Провайдер «{name}» недоступен: {reason}")
     return cls(settings)
+
+
+def search_many(
+    settings: Settings,
+    names: list[str],
+    query: str,
+    limit: int,
+) -> tuple[list[Track], list[str]]:
+    """Ищет параллельно и возвращает треки и тексты ошибок по источникам."""
+
+    if not names:
+        return [], []
+
+    def run(name: str) -> list[Track]:
+        return create_provider(name, settings).search(query, limit=limit)
+
+    tracks: list[Track] = []
+    errors: list[str] = []
+    workers = max(1, min(settings.workers, len(names)))
+    timeout = settings.timeout + 5
+
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="muza-search") as pool:
+        futures = [(name, pool.submit(run, name)) for name in names]
+        for name, future in futures:
+            try:
+                tracks.extend(future.result(timeout=timeout))
+            except FutureTimeoutError:
+                errors.append(f"{name}: превышено время ожидания ({timeout} с)")
+            except ProviderError as exc:
+                errors.append(str(exc))
+            except Exception as exc:
+                errors.append(f"{name}: {type(exc).__name__}: {exc}")
+
+    return tracks, errors

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from ..config import Settings
 from ..core.models import Track
-from ..core.provider import ProviderError
+from ..core.provider import ProviderError, search_many
 from ..downloader import Downloader
 from ..errors import AccessError, MuzaError, NotFoundError, ValidationError
 from ..logging_setup import setup_logging
@@ -123,6 +123,21 @@ class TokenRequest(BaseModel):
     token: str
 
 
+def _resolve_out_dir(out: str | None, music_dir: Path) -> Path | None:
+
+    if not out:
+        return None
+    base = music_dir.expanduser().resolve()
+    try:
+        target = Path(out).expanduser().resolve()
+        target.relative_to(base)
+    except (OSError, ValueError):
+        raise ValidationError(
+            f"Каталог выгрузки должен находиться внутри {base}"
+        ) from None
+    return target
+
+
 def _track_json(track: Track) -> dict:
 
     return {
@@ -216,7 +231,13 @@ def _register_routes(app: FastAPI, state: State) -> None:
         for name, cls in sorted(available_providers().items()):
             ok, reason = cls.is_available(settings)
             items.append(
-                {"name": name, "title": cls.title, "available": ok, "reason": reason}
+                {
+                    "name": name,
+                    "title": cls.title,
+                    "configured": ok,
+                    "status": "configured" if ok else "needs_config",
+                    "reason": reason,
+                }
             )
         return {
             "providers": items,
@@ -321,17 +342,7 @@ def _register_routes(app: FastAPI, state: State) -> None:
         if resolved is not None:
             return resolved
 
-        found: list[Track] = []
-        errors: list[str] = []
-
-        for name in names:
-            try:
-                provider = create_provider(name, settings)
-                found.extend(provider.search(q, limit=limit))
-            except ProviderError as exc:
-                errors.append(str(exc))
-            except Exception as exc:
-                errors.append(f"{name}: {type(exc).__name__}: {exc}")
+        found, errors = search_many(settings, names, q, limit)
 
         with state.lock:
             for track in found:
@@ -362,6 +373,13 @@ def _register_routes(app: FastAPI, state: State) -> None:
         except MuzaError as exc:
             raise _http_error(exc) from exc
 
+        try:
+            out_dir = _resolve_out_dir(
+                request.out, state.effective_settings().music_dir
+            )
+        except MuzaError as exc:
+            raise _http_error(exc) from exc
+
         job = Job(
             id=uuid.uuid4().hex[:12],
             items=[
@@ -384,7 +402,6 @@ def _register_routes(app: FastAPI, state: State) -> None:
             request.force,
             request.out,
         )
-        out_dir = Path(request.out) if request.out else None
         threading.Thread(
             target=_run_job,
             args=(state, job, tracks, out_dir, request.force),
@@ -444,6 +461,7 @@ def _register_routes(app: FastAPI, state: State) -> None:
         state.token_override = token.value or None
         return {
             "has_token": bool(token.value),
+            "validated": False,
             "user_id": token.user_id,
             "lifetime": token.lifetime,
         }
@@ -457,4 +475,8 @@ def _register_routes(app: FastAPI, state: State) -> None:
             raise _http_error(exc) from exc
 
         state.yandex_token_override = token.value or None
-        return {"has_token": bool(token.value), "lifetime": token.lifetime}
+        return {
+            "has_token": bool(token.value),
+            "validated": False,
+            "lifetime": token.lifetime,
+        }

@@ -200,8 +200,8 @@
 ```powershell
 python -m muza --version
 python -m muza providers
-python -m muza search "lofi" -p audius -n 5
-python -m muza get "lofi" -p audius -n 5
+python -m muza search "lofi" -p archive -n 5
+python -m muza get "lofi" -p archive -n 5
 python -m muza history -n 10
 ```
 
@@ -318,7 +318,7 @@ python -m muza search "radiohead" -p soundcloud -n 10
 ### 7.3. Скачивание с выбором
 
 ```powershell
-python -m muza get "jazz" -p audius -n 5 -o D:\Music\jazz
+python -m muza get "jazz" -p archive -n 5 -o D:\Music\jazz
 ```
 
 Команда показывает таблицу и спрашивает номера треков. Флаг `-y` скачивает всё без вопросов.

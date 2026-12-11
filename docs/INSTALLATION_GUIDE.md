@@ -185,8 +185,8 @@ python -m muza providers
 ### 8.2. Командная строка
 
 ```bash
-python -m muza search "lofi" -p audius -n 5
-python -m muza get "lofi" -p audius -n 5
+python -m muza search "lofi" -p archive -n 5
+python -m muza get "lofi" -p archive -n 5
 python -m muza history -n 10
 ```
 
